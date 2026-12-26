@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useMotionValueEvent, useScroll, useTransform }
 import { AppleLogo } from "@phosphor-icons/react/AppleLogo";
 import { Coffee } from "@phosphor-icons/react/Coffee";
 import { GithubLogo } from "@phosphor-icons/react/GithubLogo";
+import { PaperPlaneTilt } from "@phosphor-icons/react/PaperPlaneTilt";
 import { SpeakerHigh } from "@phosphor-icons/react/SpeakerHigh";
 import { SpeakerSlash } from "@phosphor-icons/react/SpeakerSlash";
 import { WindowsLogo } from "@phosphor-icons/react/WindowsLogo";
@@ -13,7 +14,9 @@ import { paintOf, SCENES, type SceneId } from "./scenes";
 import { useBusuBusu, type BusuBusu } from "./useBusuBusu";
 import { useTogether, type Together } from "./useTogether";
 
-const onMac = /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints < 2;
+/** A phone or a tablet: Busu Busu can be met here, but it lives on computers. */
+const inHand = window.matchMedia("(pointer: coarse) and (hover: none)").matches;
+const onMac = !inHand && /Mac/.test(navigator.userAgent);
 const PAINT_BAR: Record<DaySignal, string> = { dawn: "#e78795", day: "#2aa79f", dusk: "#eb9d2c", night: "#0e2f7c" };
 
 /** The words of one part of the page. They make way while the light changes. */
@@ -34,7 +37,7 @@ function Scene({ id, dark = false, children }: { id: SceneId; dark?: boolean; ch
 function CoffeeButton() {
   return (
     <a className="pill" href={LINKS.coffee} target="_blank" rel="noreferrer">
-      <Coffee weight="fill" aria-hidden /> Buy me a coffee
+      <Coffee weight="fill" aria-hidden /> <span><span className="long">Buy me a </span>coffee</span>
     </a>
   );
 }
@@ -44,6 +47,28 @@ function MacButton() {
     <a className="pill big" href={LINKS.mac}>
       <AppleLogo weight="fill" aria-hidden /> Download for Mac
     </a>
+  );
+}
+
+/** The phone's own way of sending things. Without one, the link is copied. */
+function SendButton() {
+  const [copied, setCopied] = useState(false);
+  const send = async () => {
+    const url = window.location.origin + import.meta.env.BASE_URL;
+    try {
+      if (navigator.share) await navigator.share({ title: "Busu Busu", text: "A fluffy friend for long laptop days", url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+      }
+    } catch {
+      /* They changed their mind. */
+    }
+  };
+  return (
+    <button type="button" className="pill big" onClick={send}>
+      <PaperPlaneTilt weight="fill" aria-hidden /> <span aria-live="polite">{copied ? "Link copied" : "Send to my computer"}</span>
+    </button>
   );
 }
 
@@ -107,8 +132,12 @@ function Worry({ stage }: Pick<BusuBusu, "stage">) {
       field.current?.focus();
       return;
     }
-    const box = field.current?.getBoundingClientRect();
-    if (box) stage?.devour(worry, box.left + box.width / 2, box.top + box.height / 2);
+    // Put the phone's keyboard away first, or nobody sees it being eaten.
+    if (inHand) field.current?.blur();
+    setTimeout(() => {
+      const box = field.current?.getBoundingClientRect();
+      if (box) stage?.devour(worry, box.left + box.width / 2, box.top + box.height / 2);
+    }, inHand ? 380 : 0);
     setText("");
     setEaten((n) => n + 1);
   };
@@ -148,6 +177,7 @@ export function Site() {
 
   return (
     <>
+      <i className="svh" aria-hidden />
       <canvas ref={canvas} className={`backdrop ${stage ? "there" : ""}`} aria-hidden />
       <TopBar still={failed} paint={dark ? "night" : paint} sound={sound} onSound={() => {
         setMuted(sound);
@@ -158,7 +188,7 @@ export function Site() {
           {failed && <img className="still" src={`${import.meta.env.BASE_URL}share.jpg`} alt="Busu Busu, a fluffy orange creature with teal ears" />}
           <h1 id="hello-title" className="title-xl">A fluffy friend for long laptop days</h1>
           <p className="lead">It lives on your desktop, notices when you've worked too long, and comes over to ask how you are.</p>
-          {onMac ? <MacButton /> : <a className="pill big" href="#download">Bring it home</a>}
+          {inHand ? <SendButton /> : onMac ? <MacButton /> : <a className="pill big" href="#download">Bring it home</a>}
         </Scene>
 
         <Scene id="tired">
@@ -189,15 +219,25 @@ export function Site() {
         <Scene id="download">
           <h2 id="download-title" className="title-xl">Bring it home</h2>
           <div className="card">
-            <p className="lead">Free, for any Mac with macOS 12 or later.</p>
-            <MacButton />
-            <h3>The first time you open it</h3>
-            <p>Apple hasn't checked Busu Busu yet, so your Mac will stop it once.</p>
-            <ol>
-              <li>Drag Busu Busu into Applications and open it. When your Mac stops it, choose <b>Done</b>.</li>
-              <li>Open System Settings, then Privacy &amp; Security.</li>
-              <li>Scroll down to Busu Busu and choose <b>Open Anyway</b>.</li>
-            </ol>
+            {inHand ? (
+              <>
+                <p className="lead">Busu Busu lives on computers. Send yourself the link and open it there.</p>
+                <SendButton />
+                <p>Free, for any Mac with macOS 12 or later.</p>
+              </>
+            ) : (
+              <>
+                <p className="lead">Free, for any Mac with macOS 12 or later.</p>
+                <MacButton />
+                <h3>The first time you open it</h3>
+                <p>Apple hasn't checked Busu Busu yet, so your Mac will stop it once.</p>
+                <ol>
+                  <li>Drag Busu Busu into Applications and open it. When your Mac stops it, choose <b>Done</b>.</li>
+                  <li>Open System Settings, then Privacy &amp; Security.</li>
+                  <li>Scroll down to Busu Busu and choose <b>Open Anyway</b>.</li>
+                </ol>
+              </>
+            )}
             <div className="windows">
               <WindowsLogo weight="fill" aria-hidden />
               {LINKS.windows

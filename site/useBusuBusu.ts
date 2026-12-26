@@ -37,8 +37,8 @@ export function useBusuBusu(sound: boolean, onScene: (id: SceneId, paint: DaySig
     let live = true;
     let stage: Stage | null = null;
     let quiet: (() => void) | null = null;
-    const watch = new ResizeObserver(() => {
-      stage?.resize();
+    const watch = new ResizeObserver((changed) => {
+      if (changed.some((c) => c.target === el)) stage?.resize();
       day?.measure(scrollY.get());
     });
     let day: Day | null = null;

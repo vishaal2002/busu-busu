@@ -1217,14 +1217,30 @@ export class Stage {
     }
   }
 
+  /**
+   * How much of the canvas, from the top, can always be seen. Pictures are composed
+   * for that part; the rest is more floor, for when a phone's browser puts its bars away.
+   */
+  setSafeHeight(height: number | null): void {
+    if (height === this.safeHeight) return;
+    this.safeHeight = height;
+    this.resize();
+  }
+  private safeHeight: number | null = null;
+
   resize(): void {
     this.width = this.canvas.clientWidth || 1;
     this.height = this.canvas.clientHeight || 1;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * this.quality);
     this.renderer.setSize(this.width, this.height, false);
     if (this.room) {
-      this.camera.aspect = this.width / this.height;
-      this.camera.updateProjectionMatrix();
+      const safe = this.safeHeight;
+      if (safe && safe < this.height) this.camera.setViewOffset(this.width, safe, 0, 0, this.width, this.height);
+      else {
+        this.camera.clearViewOffset();
+        this.camera.aspect = this.width / this.height;
+        this.camera.updateProjectionMatrix();
+      }
     } else if (this.walk) this.walk.resize(this.width, this.height);
     else {
       // Same lens, more air around it: room for ears and hops.
