@@ -9,8 +9,6 @@
 
 **A fluffy creature that lives on your desktop and looks after you while you work.**
 
-<sub>புசுபுசு &nbsp;·&nbsp; Tamil for something soft and very, very fluffy</sub>
-
 </div>
 
 <br>
