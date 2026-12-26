@@ -1,0 +1,60 @@
+name: Apps
+
+# A tag like v1.0.0 drafts a release with the Mac download on it.
+# The Windows package is kept with the run, ready to hand to the Microsoft Store.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: npm ci
+      - run: npx tauri build --target universal-apple-darwin --bundles app
+      - run: ./packaging/mac/dmg.sh "src-tauri/target/universal-apple-darwin/release/bundle/macos/Busu Busu.app" Busu-Busu.dmg
+      - uses: actions/upload-artifact@v7
+        with: { name: mac, path: Busu-Busu.dmg }
+      - if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" Busu-Busu.dmg --draft --title "Busu Busu ${GITHUB_REF_NAME#v}" --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+      - run: npm ci
+      - run: cargo test
+        working-directory: src-tauri
+      - run: npx tauri build --no-bundle
+      # Until the name is reserved in Partner Center, the package gets a stand-in identity the Store will not take.
+      - shell: pwsh
+        run: ./packaging/windows/pack.ps1 -Exe src-tauri/target/release/busu-busu.exe -Identity $env:IDENTITY -Publisher $env:PUBLISHER -PublisherName $env:PUBLISHER_NAME
+        env:
+          IDENTITY: ${{ vars.STORE_IDENTITY || 'BusuBusu.Trial' }}
+          PUBLISHER: ${{ vars.STORE_PUBLISHER || 'CN=Busu Busu Trial' }}
+          PUBLISHER_NAME: ${{ vars.STORE_PUBLISHER_NAME || 'Busu Busu' }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            Busu-Busu.msix
+            src-tauri/target/release/busu-busu.exe

@@ -40,3 +40,14 @@ export const PAINTS: Record<DaySignal, Paint> = {
     page: "#d6defe", ink: "#16214f",
   },
 };
+
+/** A paint part of the way between two others. Words do not blend: they change over halfway. */
+export function blend(a: Paint, b: Paint, t: number): Paint {
+  const between = (key: "paper" | "pool" | "wool" | "rug" | "key" | "sky" | "ground" | "rim") => a[key].clone().lerp(b[key], t);
+  const words = t < 0.5 ? a : b;
+  return {
+    paper: between("paper"), pool: between("pool"), wool: between("wool"), rug: between("rug"),
+    key: between("key"), sky: between("sky"), ground: between("ground"), rim: between("rim"),
+    page: words.page, ink: words.ink,
+  };
+}

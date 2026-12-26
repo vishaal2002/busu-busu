@@ -4,9 +4,9 @@ import { Brain, type Cue, type Gesture, type Mood } from "./brain";
 import { DESIGN } from "./designs";
 import { createLight } from "./light";
 import { clamp, Spring } from "./math";
-import { PAINTS, type Paint } from "./moods";
+import { blend, PAINTS, type Paint } from "./moods";
 import { LINE_Z, NoteLine, type Pinned, type PinnedNote } from "./notes";
-import { Numeral } from "./numeral";
+import { Numeral, Sign } from "./numeral";
 import { PomPoms, type Ball, type Bumper } from "./pompoms";
 import { Rig } from "./rig";
 import { Room } from "./room";
@@ -25,6 +25,16 @@ export interface Session {
   day: number;
 }
 
+/** Somewhere to look from that is not one of the app's own screens. */
+export interface View {
+  eye: [number, number, number];
+  aim: [number, number, number];
+  /** Where Busu Busu stands, from side to side. */
+  busu: number;
+  /** 0 on its rug, 1 with its nose on the glass. */
+  near: number;
+}
+
 export interface StageOptions {
   /** A room with a floor, or just Busu Busu on nothing. */
   room: boolean;
@@ -32,6 +42,10 @@ export interface StageOptions {
   screen?: boolean;
   /** The font of the big number. Left out, there is no number. */
   numeralFont?: string;
+  /** Its name in wool, on either side of it. In `numeralFont`. */
+  sign?: string;
+  /** How much hair everything has: 1 is all of it. */
+  density?: number;
   /** The font notes are written in. Left out, there is no paper. */
   paperFont?: string;
   calm: boolean;
@@ -125,6 +139,7 @@ export class Stage {
   private readonly light = createLight();
   private readonly room: Room | null = null;
   private readonly numeral: Numeral | null = null;
+  private readonly sign: Sign | null = null;
   private readonly balls: PomPoms | null = null;
   private readonly notes: NoteLine | null = null;
   private readonly walk: Visit | null = null;
@@ -132,6 +147,7 @@ export class Stage {
   private readonly calm: boolean;
 
   private shot: Shot = "home";
+  private view: View | null = null;
   private readonly eye = [new Spring(0, 34, 11), new Spring(1.72, 34, 11), new Spring(9, 34, 11)];
   private readonly aim = [new Spring(0, 34, 11), new Spring(1.2, 34, 11), new Spring(0, 34, 11)];
   private readonly busuX = new Spring(1.24, 40, 11);
@@ -176,7 +192,8 @@ export class Stage {
     this.renderer.toneMapping = NeutralToneMapping;
     if (!options.room) this.renderer.setClearColor(0x000000, 0);
     const large = options.room || options.screen;
-    this.rig = new Rig(DESIGN, this.light, large ? 1 : 0.34, large ? 4 : 3);
+    const density = options.density ?? 1;
+    this.rig = new Rig(DESIGN, this.light, large ? density : 0.34, large ? 4 : 3);
     this.brain = new Brain(this.rig);
     this.brain.calm = options.calm;
     this.brain.onCue = (cue) => {
@@ -187,7 +204,7 @@ export class Stage {
     this.brain.onStep = () => events.onStep?.(1 + (this.walk?.closeness ?? 0) * 2);
     this.scene.add(this.rig);
     if (options.room) {
-      this.room = new Room(this.light);
+      this.room = new Room(this.light, density);
       this.balls = new PomPoms(this.light, 72, 900);
       this.balls.onKnock = (h) => {
         if (h > 0.6) events.onKnock?.(h);
@@ -198,9 +215,14 @@ export class Stage {
         this.scene.add(this.notes);
       }
       if (options.numeralFont) {
-        this.numeral = new Numeral(this.light, options.numeralFont);
+        this.numeral = new Numeral(this.light, options.numeralFont, density);
         this.numeral.position.set(NUMERAL_X, 0, -1.15);
         this.scene.add(this.numeral);
+        if (options.sign) {
+          this.sign = new Sign(this.light, options.numeralFont, options.sign, density);
+          this.numeral.visible = false;
+          this.scene.add(this.sign);
+        }
       }
     } else {
       this.busuX.snap(0);
@@ -217,7 +239,18 @@ export class Stage {
   /* ─── What the app tells the stage ─────────────────────────────── */
 
   setPaint(signal: DaySignal): void {
-    const p = (this.paint = PAINTS[signal]);
+    this.repaint(PAINTS[signal]);
+  }
+
+  /** Part of the way from one time of day to another. */
+  setPaintBetween(from: DaySignal, to: DaySignal, t: number): void {
+    this.repaint(from === to || t <= 0 ? PAINTS[from] : t >= 1 ? PAINTS[to] : blend(PAINTS[from], PAINTS[to], t));
+  }
+
+  private repaint(p: Paint): void {
+    if (p === this.paint && this.painted) return;
+    this.paint = p;
+    this.painted = true;
     this.light.uKeyColor.value.copy(p.key);
     this.light.uSkyColor.value.copy(p.sky);
     this.light.uGroundColor.value.copy(p.ground);
@@ -228,9 +261,12 @@ export class Stage {
       this.room.rugFur.uTint.value.copy(p.rug);
     }
     this.numeral?.tint(p.wool.r, p.wool.g, p.wool.b);
+    this.sign?.tint(p.wool.r, p.wool.g, p.wool.b);
     this.notes?.tint(p.page, p.ink, p.wool);
     this.stir();
   }
+
+  private painted = false;
 
   setMinutes(minutes: number, instant = false): void {
     this.numeral?.show(minutes, instant || this.calm);
@@ -326,6 +362,7 @@ export class Stage {
   }
 
   setShot(shot: Shot, instant = false): void {
+    this.view = null;
     const changed = shot !== this.shot;
     this.shot = shot;
     this.frameShot(instant || this.calm);
@@ -337,6 +374,43 @@ export class Stage {
       if (shot !== "break") this.brain.play("hop");
     }
     this.stir(5);
+  }
+
+  /** Look from anywhere. The app's own screens are left alone until the next `setShot`. */
+  setView(view: View, instant = false): void {
+    this.view = view;
+    this.frameShot(instant || this.calm);
+    this.near.target = view.near;
+    if (instant || this.calm) this.near.snap();
+    this.stir(1.5);
+  }
+
+  /** What stands around it: the number, its name in wool, or nothing. */
+  setProps(props: "number" | "sign" | null, instant = false): void {
+    this.props = { number: props === "number" ? 1 : 0, sign: props === "sign" ? 1 : 0 };
+    if (instant || this.calm) {
+      this.numberGrow.snap(this.props.number);
+      this.sign?.snap(this.props.sign);
+    }
+    this.stir();
+  }
+  private props = { number: 1, sign: 0 };
+  private readonly numberGrow = new Spring(1, 120, 13);
+
+  /** Wool grows out of the floor, and sinks back into it. */
+  private growProps(dt: number): void {
+    if (this.numeral) {
+      this.numberGrow.target = this.props.number;
+      const size = this.numberGrow.step(dt);
+      this.numeral.visible = size > 0.02;
+      this.numeral.scale.setScalar(Math.max(size, 0.02));
+    }
+    this.sign?.show(this.props.sign);
+  }
+
+  /** Makes the sign as wide as there is room for, in metres, or two rows of it. */
+  fitSign(half: number, stacked: boolean): void {
+    this.sign?.fit(half, stacked);
   }
 
   /** Everything finished in the week on show; `today` is the column to play in. */
@@ -417,7 +491,7 @@ export class Stage {
 
   /** Walk right up to the glass and look out. */
   comeCloser(invited = true): void {
-    if (this.calm || !this.room || this.shot !== "home" || this.near.target === 1 || this.brain.air > 0) return;
+    if (this.calm || !this.room || this.view || this.shot !== "home" || this.near.target === 1 || this.brain.air > 0) return;
     if (this.balanced) this.balanced = this.unbalance();
     this.near.target = 1;
     this.invited = invited;
@@ -441,6 +515,10 @@ export class Stage {
   private visit(): void {
     const { near, brain, clock } = this;
     const moving = Math.abs(near.velocity) > 0.16;
+    if (this.view) {
+      brain.walking = moving;
+      return;
+    }
     if (near.target === 1 && !moving && near.value > 0.85 && this.leaveAt === Infinity) {
       brain.play("peer");
       // It only says something if you called it over.
@@ -459,6 +537,7 @@ export class Stage {
   /** It moves the furniture. */
   private sneeze(): void {
     this.numeral?.gust(1);
+    this.sign?.gust(1);
     this.notes?.gust(-4.5, 2.6);
     this.balls?.jolt(this.rig.position.x + 0.6, 1.6, 5);
     this.shiver.kick(1.1);
@@ -1125,9 +1204,9 @@ export class Stage {
       this.aim[1].snap(EYE.aim);
       return;
     }
-    const shot = SHOTS[this.shot];
+    const shot = this.view ?? SHOTS[this.shot];
     // Tall windows step back so nothing falls off the sides.
-    const back = Math.max(1, 1.5 / this.camera.aspect);
+    const back = this.view ? 1 : Math.max(1, 1.5 / this.camera.aspect);
     shot.eye.forEach((v, i) => (this.eye[i].target = i === 2 ? v * back : v));
     shot.aim.forEach((v, i) => (this.aim[i].target = v));
     this.busuX.target = shot.busu;
@@ -1262,7 +1341,7 @@ export class Stage {
     this.brain.grown = room && this.shot === "home" && this.brain.mood === "asking" && this.near.target === 0 ? 0.24 : 0;
     const near = this.near.value;
     const { float, slide } = rig.pose;
-    const x = this.busuX.value + (GLASS.x - this.busuX.value) * near;
+    const x = this.busuX.value + (this.view ? 0 : GLASS.x - this.busuX.value) * near;
     rig.position.set(x + slide.value * (room ? 1 : 0.35), (room ? 0.07 * (1 - near) : 0) + Math.max(float.value, 0) * (room ? 1 : 0.6) + (walk?.lift ?? 0), GLASS.z * near);
     // Held by the scruff, the rest of it hangs and swings.
     this.swing.target *= Math.exp(-dt * 7);
@@ -1279,13 +1358,16 @@ export class Stage {
     rig.update(dt);
     if (room) {
       room.rug.position.x = this.busuX.value;
-      room.word.value.set(NUMERAL_X, this.numeral?.visible ? this.numeral.width / 2 : -9);
+      if (this.sign?.visible) room.word.value.set(0, 30);
+      else room.word.value.set(NUMERAL_X, this.numeral?.visible ? this.numeral.width / 2 : -9);
       const d = this.dim.value;
       room.dim.value = d;
       this.light.uKeyColor.value.copy(this.paint.key).multiplyScalar(d);
       this.light.uSkyColor.value.copy(this.paint.sky).multiplyScalar(d);
     }
+    if (this.view) this.growProps(dt);
     this.numeral?.update(dt);
+    this.sign?.update(dt);
     const eaten = this.notes?.update(dt, this.mouth(), this.dim.value);
     if (eaten) this.swallow(eaten);
     if (this.balls) {
@@ -1341,6 +1423,7 @@ export class Stage {
     this.rig.dispose();
     this.room?.dispose();
     this.numeral?.dispose();
+    this.sign?.dispose();
     this.notes?.dispose();
     this.balls?.dispose();
     this.walk?.dispose();

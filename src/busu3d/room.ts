@@ -51,13 +51,13 @@ function paperGeometry(): BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
   const index: number[] = [];
-  const profile: [number, number, number, number][] = [[7, 0, 1, 0], [2, 0, 1, 0], [-1.6, 0, 1, 0]];
+  const profile: [number, number, number, number][] = [[30, 0, 1, 0], [2, 0, 1, 0], [-1.6, 0, 1, 0]];
   const radius = 1.7;
   for (let i = 1; i <= 16; i++) {
     const a = (i / 16) * (Math.PI / 2);
     profile.push([-1.6 - Math.sin(a) * radius, radius - Math.cos(a) * radius, Math.cos(a), Math.sin(a)]);
   }
-  profile.push([-3.3, 12, 0, 1]);
+  profile.push([-3.3, 30, 0, 1]);
   profile.forEach(([z, y, ny, nz], r) => {
     for (const x of [-16, 16]) {
       positions.push(x, y, z);

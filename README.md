@@ -9,6 +9,9 @@
 
 **A fluffy creature that lives on your desktop and looks after you while you work.**
 
+[![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-FFCB2E?style=for-the-badge&logo=buymeacoffee&logoColor=2B1B05)](https://buymeacoffee.com/vishaalkarthik)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-17181C?style=for-the-badge&logo=githubsponsors&logoColor=EA4AAA)](https://github.com/sponsors/vishaal2002)
+
 </div>
 
 <br>
@@ -83,15 +86,30 @@ Three times, if you dare.
 - **It waits for a pause.** Mid-sentence? It holds on until you stop typing, for up to six minutes.
 - **It asks once.** No answer means no, and it goes home without a word for a while.
 - **Skipping costs nothing.** No lost streaks, no guilt, no grade for your mood.
-- **It keeps to itself.** No account and no tracking. Everything it remembers is in a few readable files on your computer.
+- **It keeps to itself.** No account and no tracking. Everything it remembers is in a few readable files on your computer. [Privacy](PRIVACY.md)
 - **It knows what it isn't.** Busu Busu is good company, not medical care. If things are heavy, it can point you to [people trained to listen](https://findahelpline.com).
 
 <br>
 
 ## Bring it home
 
-There's no download yet, so for now you build it yourself. You need [Node](https://nodejs.org), Rust and the
-[Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
+### [Download for Mac](https://github.com/vishaal2002/busu-busu/releases/latest/download/Busu-Busu.dmg)
+
+Free, for any Mac with macOS 12 or later. Apple hasn't checked Busu Busu yet, so your Mac will stop it the first time:
+
+1. Drag Busu Busu into Applications and open it. When your Mac stops it, choose **Done**.
+2. Open System Settings, then Privacy & Security.
+3. Scroll down to Busu Busu and choose **Open Anyway**.
+
+The Windows version is on its way to the Microsoft Store.
+
+Or meet it first on [its website](https://vishaal2002.github.io/busu-busu/). It lives there too.
+
+<br>
+
+## Build it yourself
+
+You need [Node](https://nodejs.org), Rust and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
 
 ```sh
 git clone https://github.com/vishaal2002/busu-busu.git
@@ -104,6 +122,15 @@ Just want to meet it? `npm run dev` opens its room in your browser, at `http://l
 
 > [!NOTE]
 > Busu Busu has only been tried on macOS so far.
+
+<br>
+
+## Help Busu Busu grow
+
+It's free. Coffees pay for new features, and for Apple's yearly fee, so it can open on your Mac without any warnings.
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-FFCB2E?style=for-the-badge&logo=buymeacoffee&logoColor=2B1B05)](https://buymeacoffee.com/vishaalkarthik)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-17181C?style=for-the-badge&logo=githubsponsors&logoColor=EA4AAA)](https://github.com/sponsors/vishaal2002)
 
 <br>
 
@@ -131,6 +158,7 @@ footsteps, the purr and the shore you hear on a break are all synthesised as the
 | `npm test` | Tests for dates, durations, energy, advice and what helps |
 | `cd src-tauri && cargo test` | Tests for the clock, saved files, screens, walking and touch |
 | `npm run tauri build` | An app bundle for this machine |
+| `npm run site` | The website, at `http://localhost:5180/busu-busu/` |
 
 `BUSU_SPEED=60 npm run tauri dev` makes an hour of focus take a minute. It works in debug builds only.
 
@@ -165,6 +193,8 @@ With `npm run dev`, choose the moment in the address:
 - `src-tauri/src/focus.rs`: gives the keyboard back to the app you were in
 - `src-tauri/src/main.rs`: commands, windows, tray menu, shortcut
 - `src/busu3d/`: Busu Busu itself, its fur, its room, its pom-poms, your notes and its walk (Three.js)
+- `site/`: the website, with the same creature in it
+- `packaging/windows/`: what the Microsoft Store needs
 - `src/windows/`: one screen per window (`Home`, `Companion`, `Visit`, `Break`)
 - `src/ui/`: the pieces those screens share
 - `src/lib/feelings.ts`: what you can answer, and which break fits it
@@ -187,7 +217,7 @@ saved in `app.nook.desktop`.
 - Do Not Disturb, full-screen apps and presentations don't hold Busu Busu back yet. Pause it from the menu bar before you present.
 - Time without touching the keyboard or mouse counts as being away, so long reading or a film ends the session. The limit is in **Settings**.
 - Giving the keyboard back to the app you were in works on macOS only.
-- No code signing or updates.
+- The Mac app isn't checked by Apple, and it doesn't update itself.
 
 </details>
 

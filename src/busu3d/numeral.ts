@@ -278,3 +278,105 @@ export class Numeral extends Group {
     }
   }
 }
+
+interface Letter {
+  group: Group;
+  grow: Spring;
+  fur: FurUniforms;
+  width: number;
+  wobble: Spring;
+}
+
+/** Its name, one half on either side of it, or both halves piled up on its head. */
+export class Sign extends Group {
+  private readonly halves: Letter[][];
+  private readonly shapes = new Map<string, Digit>();
+  private readonly wind = new Spring(0, 60, 5);
+  private size = 1;
+  private shown = 0;
+  private since = 0;
+
+  constructor(light: Light, font: string, text: string, density = 1) {
+    super();
+    this.halves = text.split(" ").map((word) => [...word].map((char) => {
+      let shape = this.shapes.get(char);
+      if (!shape) this.shapes.set(char, (shape = tuft(char, font, density)));
+      const fur = furUniforms(light);
+      fur.uSheen.value = 0.12;
+      fur.uWind.value = 0.05;
+      const hair = new Mesh(shape.hair, strandMaterial(fur));
+      const skin = new Mesh(shape.skin, skinMaterial(fur));
+      hair.frustumCulled = skin.frustumCulled = false;
+      const group = new Group();
+      group.add(skin, hair);
+      this.add(group);
+      return { group, fur, width: shape.width, grow: new Spring(0, 110, 12), wobble: new Spring(0, 160, 7) };
+    }));
+    this.fit(5, false);
+  }
+
+  fit(half: number, stacked: boolean): void {
+    const gap = 0.1;
+    const longest = Math.max(...this.halves.map((word) => word.reduce((w, l) => w + l.width + gap, -gap)));
+    const middle = stacked ? 0 : 1.28;
+    const size = (this.size = Math.min((stacked ? half * 2 : half - middle) / longest, 1.15));
+    this.halves.forEach((word, row) => {
+      let x = stacked ? (-longest * size) / 2 : row === 0 ? -middle - longest * size : middle;
+      for (const { group, width } of word) {
+        group.position.set(x + (width * size) / 2, stacked ? 2.32 + (row === 0 ? 1.66 * size : 0) : 0, stacked ? -0.45 : -1);
+        x += (width + gap) * size;
+      }
+    });
+  }
+
+  /** Somebody sneezed. */
+  gust(power: number): void {
+    this.wind.kick(-power * 17);
+    this.halves.flat().forEach((l, i) => l.wobble.kick(power * (2 + (i % 3))));
+  }
+
+  /** 1 there, 0 gone. One letter after another. */
+  show(shown: number): void {
+    if (shown === this.shown) return;
+    this.shown = shown;
+    this.since = 0;
+  }
+
+  snap(shown: number): void {
+    this.shown = shown;
+    for (const l of this.halves.flat()) l.grow.snap(shown);
+  }
+
+  update(dt: number): void {
+    this.since += dt;
+    this.wind.step(dt);
+    const letters = this.halves.flat();
+    this.visible = this.shown > 0 || letters.some((l) => l.grow.value > 0.02);
+    if (!this.visible) return;
+    letters.forEach((l, i) => {
+      // From the middle outwards.
+      const far = Math.abs(i - (letters.length - 1) / 2);
+      if (l.grow.target !== this.shown && this.since > far * 0.07) {
+        l.grow.target = this.shown;
+        l.wobble.kick(i % 2 ? 1.6 : -1.6);
+      }
+    });
+    for (const { group, fur, wobble, grow } of letters) {
+      group.scale.setScalar(Math.max(grow.step(dt), 0.02) * this.size);
+      wobble.step(dt);
+      fur.uForce.value.set(wobble.value * 0.5 + this.wind.value, -0.15, 0);
+      group.rotation.z = wobble.value * 0.05;
+    }
+  }
+
+  tint(r: number, g: number, b: number): void {
+    for (const { fur } of this.halves.flat()) fur.uTint.value.setRGB(r, g, b);
+  }
+
+  dispose(): void {
+    for (const shape of this.shapes.values()) {
+      shape.hair.dispose();
+      shape.skin.dispose();
+    }
+  }
+}
