@@ -38,6 +38,7 @@ src-tauri/target/
 src-tauri/gen/schemas/
 
 # Test / coverage
+.tests/
 coverage/
 *.lcov
 

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Nook",
+  "productName": "Busu Busu",
   "version": "0.1.0",
-  "identifier": "app.nook.desktop",
+  "identifier": "app.busubusu.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Nook",
+        "title": "Busu Busu",
         "width": 960,
         "height": 640,
         "minWidth": 720,

@@ -1,812 +1,814 @@
-// Nook — Rust core: window orchestration, focus timer, idle watch, settings,
-// stats/gamification, and the companion's physical movement across the screen.
+// Busu Busu's core: the clock, what it remembers, and the windows it lives in.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+/// What people see it called. Also in src/lib/name.ts, tauri.conf.json and
+/// index.html.
+macro_rules! name {
+    () => {
+        "Busu Busu"
+    };
+}
+
+mod clock;
+mod companion;
+mod desk;
+mod focus;
+mod records;
+#[cfg(target_os = "macos")]
+mod unbound;
+mod visit;
+
 use std::{
-    collections::BTreeMap,
-    fs,
+    collections::HashMap,
     path::PathBuf,
     sync::{
-        atomic::{AtomicBool, Ordering},
-        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Mutex,
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, SystemTime},
 };
 
-use chrono::{Days, Local, Timelike};
-use serde::{Deserialize, Serialize};
+use chrono::{DateTime, Local};
+use serde::Serialize;
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::TrayIconBuilder,
+    AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    Wry,
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+use clock::{Clock, Event, Finished, Phase};
+use desk::Perch;
+use records::{
+    load_json, save_json, After, BreakKind, Feeling, Journal, Note, Session, Settings, Stats,
 };
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Settings {
-    /// Minutes of active focus before a break is due.
-    pub focus_minutes: u64,
-    /// Length of the break overlay countdown, in seconds.
-    pub break_seconds: u64,
-    /// System idle seconds before focus resets (counts as a rest).
-    pub idle_seconds: u64,
+/// Tells Busu Busu a stray thought from anywhere.
+const CAPTURE_SHORTCUT: &str = "Ctrl+Alt+N";
+/// Where the saved files were when the app was called Nook.
+const FORMER_FOLDER: &str = "app.nook.desktop";
+/// Focus time is written down this often.
+const SAVE_EVERY_TICKS: u32 = 30;
+const MAX_TEXT: usize = 280;
+
+pub struct Core {
+    pub clock: Clock,
+    settings: Settings,
+    stats: Stats,
+    journal: Journal,
+    /// When the present session began.
+    began: Option<DateTime<Local>>,
+    /// Firsts reached by the break under way, mentioned once it is over.
+    firsts: Option<Vec<String>>,
+    /// What this break is for.
+    feeling: Option<Feeling>,
 }
 
-impl Default for Settings {
-    fn default() -> Self {
-        Self {
-            focus_minutes: 50,
-            break_seconds: 120,
-            idle_seconds: 300,
-        }
-    }
+pub struct AppState {
+    /// Never hold this while calling into a window: windows live on the main
+    /// thread, and the main thread takes this lock too.
+    pub core: Mutex<Core>,
+    /// Parts of Busu Busu's see-through windows that take the pointer, by window.
+    pub solid: Mutex<HashMap<String, Vec<[f64; 4]>>>,
+    pub walk: AtomicU64,
+    pub perch: Mutex<Perch>,
+    /// Standing where it lives, not off somewhere.
+    pub perched: AtomicBool,
+    /// In somebody's hand.
+    pub carried: AtomicBool,
+    /// Out in front of you, as large as life.
+    pub visiting: AtomicBool,
+    dir: PathBuf,
+    pause_item: MenuItem<Wry>,
+    hide_item: MenuItem<Wry>,
+    paused_shown: AtomicBool,
 }
 
-impl Settings {
-    fn clamp(mut self) -> Self {
-        self.focus_minutes = self.focus_minutes.clamp(1, 240);
-        self.break_seconds = self.break_seconds.clamp(30, 3600);
-        self.idle_seconds = self.idle_seconds.clamp(60, 3600);
-        self
-    }
-}
-
-/* ─── Stats & gamification ─────────────────────────────────────────── */
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct DayStats {
-    pub taken: u32,
-    pub skipped: u32,
-    pub focus_seconds: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BreakEvent {
-    /// RFC3339 local timestamp.
-    pub at: String,
-    pub skipped: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Achievement {
-    pub slug: String,
-    pub unlocked_at: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct Stats {
-    /// Keyed by local date "YYYY-MM-DD". Trimmed to the last ~45 days.
-    pub days: BTreeMap<String, DayStats>,
-    pub streak: u32,
-    pub best_streak: u32,
-    pub last_streak_day: Option<String>,
-    pub achievements: Vec<Achievement>,
-    /// Rolling break log (newest last), capped so the file stays small.
-    pub recent: Vec<BreakEvent>,
-}
-
-fn today_key() -> String {
-    Local::now().format("%Y-%m-%d").to_string()
-}
-
-fn yesterday_key() -> String {
-    (Local::now().date_naive() - Days::new(1))
-        .format("%Y-%m-%d")
-        .to_string()
-}
-
-impl Stats {
-    /// A streak is only alive if its last day is today or yesterday.
-    fn normalize_streak(&mut self) {
-        let alive = matches!(
-            self.last_streak_day.as_deref(),
-            Some(d) if d == today_key() || d == yesterday_key()
-        );
-        if !alive {
-            self.streak = 0;
+impl AppState {
+    pub fn save<T: Serialize>(&self, name: &str, value: &T) {
+        if let Err(error) = save_json(&self.dir.join(name), value) {
+            eprintln!("could not save {name}: {error}");
         }
     }
 
-    fn trim(&mut self) {
-        while self.days.len() > 45 {
-            let first = self.days.keys().next().cloned();
-            match first {
-                Some(k) => self.days.remove(&k),
-                None => break,
-            };
-        }
-        if self.recent.len() > 60 {
-            let overflow = self.recent.len() - 60;
-            self.recent.drain(0..overflow);
-        }
+    pub fn show_hide_item(&self, hidden: bool) {
+        let _ = self.hide_item.set_text(hide_label(hidden));
     }
 }
 
-fn unlock(stats: &mut Stats, fresh: &mut Vec<&'static str>, slug: &'static str) {
-    if stats.achievements.iter().any(|a| a.slug == slug) {
-        return;
+fn hide_label(hidden: bool) -> &'static str {
+    if hidden {
+        concat!("Show ", name!())
+    } else {
+        "Hide until break time"
     }
-    stats.achievements.push(Achievement {
-        slug: slug.into(),
-        unlocked_at: Local::now().to_rfc3339(),
-    });
-    fresh.push(slug);
 }
 
-/// Record a break outcome, update streaks, detect achievements, persist,
-/// and broadcast the new stats. Returns freshly unlocked achievement slugs.
-fn record_break(app: &AppHandle, skipped: bool) {
-    let state = app.state::<AppState>();
-    let (snapshot, fresh) = {
-        let mut stats = state.stats.lock().unwrap();
+/* ─── Telling the windows ──────────────────────────────────────────── */
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClockNow {
+    phase: Phase,
+    elapsed: u64,
+    target: u64,
+    task: Option<String>,
+    feeling: Option<Feeling>,
+}
+
+impl Core {
+    fn now(&self) -> ClockNow {
+        ClockNow {
+            phase: self.clock.phase,
+            elapsed: self.clock.elapsed,
+            target: self.clock.target,
+            task: self.journal.task.clone(),
+            feeling: self.feeling,
+        }
+    }
+
+    /// Writes a finished stretch of focus into the journal.
+    fn log_session(
+        &mut self,
+        finished: Finished,
+        break_kind: Option<BreakKind>,
+        break_seconds: u64,
+        marks: Vec<String>,
+    ) -> Session {
         let now = Local::now();
-        let today = today_key();
-
-        let prev_was_skip = stats.recent.last().map(|e| e.skipped).unwrap_or(false);
-
-        let (taken_today, skipped_today) = {
-            let entry = stats.days.entry(today.clone()).or_default();
-            if skipped {
-                entry.skipped += 1;
-            } else {
-                entry.taken += 1;
-            }
-            (entry.taken, entry.skipped)
+        let focus = Duration::from_secs(finished.focus_seconds);
+        let session = Session {
+            id: format!("s{}", now.timestamp_millis()),
+            started_at: self.began.take().unwrap_or(now - focus).to_rfc3339(),
+            ended_at: now.to_rfc3339(),
+            focus_seconds: finished.focus_seconds,
+            task: self.journal.task.clone(),
+            break_kind,
+            break_seconds,
+            look_ups: finished.look_ups,
+            marks,
+            feeling: self.feeling,
+            after: None,
         };
+        self.journal.add_session(session.clone());
+        session
+    }
+}
 
-        stats.recent.push(BreakEvent {
-            at: now.to_rfc3339(),
-            skipped,
-        });
+fn emit_clock(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let now = state.core.lock().unwrap().now();
+    let paused = now.phase == Phase::Paused;
+    if state.paused_shown.swap(paused, Ordering::SeqCst) != paused {
+        let label = if paused { "Resume" } else { "Pause" };
+        let _ = state.pause_item.set_text(label);
+    }
+    let _ = app.emit("busu://clock", now);
+}
 
-        let mut fresh: Vec<&'static str> = Vec::new();
-        if !skipped {
-            match stats.last_streak_day.as_deref() {
-                Some(d) if d == today => {}
-                Some(d) if d == yesterday_key() => {
-                    stats.streak += 1;
-                    stats.last_streak_day = Some(today.clone());
-                }
-                _ => {
-                    stats.streak = 1;
-                    stats.last_streak_day = Some(today.clone());
-                }
-            }
-            stats.best_streak = stats.best_streak.max(stats.streak);
+/// Saves the journal and shows everyone the new one.
+fn publish_journal(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let journal = state.core.lock().unwrap().journal.clone();
+    state.save("journal.json", &journal);
+    let _ = app.emit("busu://journal", journal);
+}
 
-            let lifetime: u32 = stats.days.values().map(|d| d.taken).sum();
-            let hour = now.hour();
-            unlock(&mut stats, &mut fresh, "first-break");
-            if taken_today >= 3 {
-                unlock(&mut stats, &mut fresh, "daily-3");
-            }
-            if taken_today >= 3 && skipped_today == 0 {
-                unlock(&mut stats, &mut fresh, "steady-day");
-            }
-            if stats.streak >= 3 {
-                unlock(&mut stats, &mut fresh, "streak-3");
-            }
-            if stats.streak >= 7 {
-                unlock(&mut stats, &mut fresh, "streak-7");
-            }
-            if stats.streak >= 14 {
-                unlock(&mut stats, &mut fresh, "streak-14");
-            }
-            if hour < 9 {
-                unlock(&mut stats, &mut fresh, "early-bird");
-            }
-            if hour >= 21 {
-                unlock(&mut stats, &mut fresh, "night-owl");
-            }
-            if prev_was_skip {
-                unlock(&mut stats, &mut fresh, "comeback");
-            }
-            if lifetime >= 50 {
-                unlock(&mut stats, &mut fresh, "fifty");
-            }
-        }
-
-        stats.normalize_streak();
-        stats.trim();
-        let _ = save_json(&state.stats_path, &*stats);
-        (stats.clone(), fresh)
+fn publish_stats(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let stats = {
+        let mut core = state.core.lock().unwrap();
+        core.stats.normalize_streak();
+        core.stats.clone()
     };
+    state.save("stats.json", &stats);
+    let _ = app.emit("busu://stats-changed", stats);
+}
 
-    let _ = app.emit("nook://stats-changed", snapshot);
-    for slug in fresh {
-        let _ = app.emit("nook://achievement", slug);
+/// If an ask was open and no longer is, Busu Busu puts it away and goes home.
+fn settle_ask(app: &AppHandle, before: Phase) {
+    if before == Phase::Asking {
+        let _ = app.emit("busu://ask-retired", ());
+        go_home(app, 300);
     }
 }
 
-/* ─── Persistence helpers ──────────────────────────────────────────── */
-
-fn config_file(app: &AppHandle, name: &str) -> PathBuf {
-    app.path()
-        .app_config_dir()
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join(name)
-}
-
-fn load_json<T: Default + for<'de> Deserialize<'de>>(path: &PathBuf) -> T {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<T>(&s).ok())
-        .unwrap_or_default()
-}
-
-fn save_json<T: Serialize>(path: &PathBuf, value: &T) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+/// Wherever it asked, that is over. It says what it has to and leaves.
+fn go_home(app: &AppHandle, after_ms: u64) {
+    if visit::is_on(app) {
+        visit::see_off(app);
+    } else {
+        companion::hide_again(app, after_ms);
     }
-    let json = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| e.to_string())
 }
 
-/* ─── App state ────────────────────────────────────────────────────── */
-
-/// Escalation ladder timeout: once a break is due, the companion asks first;
-/// if the ask goes unanswered this long, the overlay opens on its own.
-const BREAK_GRACE_SECONDS: u64 = 45;
-
-/// Companion window sizes (logical px). Compact hosts the creature and a
-/// small quip bubble; card mode grows to hold the break conversation card.
-const COMPACT_W: f64 = 260.0;
-const COMPACT_H: f64 = 240.0;
-const CARD_W: f64 = 540.0;
-const CARD_H: f64 = 480.0;
-
-/// How far above the bottom-right corner Nook perches (logical px).
-/// Keeps it clear of the dock while still below mid-screen.
-const PERCH_BOTTOM_LIFT: f64 = 100.0;
-
-/// Right edge, a short lift above the bottom corner — below the vertical middle.
-fn preferred_perch(
-    mon_x: i32,
-    mon_y: i32,
-    mon_w: u32,
-    mon_h: u32,
-    win_w: i32,
-    win_h: i32,
-    scale: f64,
-) -> (i32, i32) {
-    let lift = (PERCH_BOTTOM_LIFT * scale).round() as i32;
-    let x = mon_x + mon_w as i32 - win_w;
-    let y = mon_y + mon_h as i32 - win_h - lift;
-    (x, y)
+/// Changes the clock, then lets the windows know.
+fn with_clock(app: &AppHandle, change: impl FnOnce(&mut Clock)) {
+    let before = {
+        let state = app.state::<AppState>();
+        let mut core = state.core.lock().unwrap();
+        let before = core.clock.phase;
+        change(&mut core.clock);
+        before
+    };
+    emit_clock(app);
+    settle_ask(app, before);
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-struct CompanionPos {
-    x: i32,
-    y: i32,
+fn clean(text: &str) -> String {
+    text.trim().chars().take(MAX_TEXT).collect()
 }
 
-struct AppState {
-    settings: Arc<Mutex<Settings>>,
-    settings_path: PathBuf,
-    stats: Arc<Mutex<Stats>>,
-    stats_path: PathBuf,
-    companion_path: PathBuf,
-    /// Where the companion lives when it isn't out on a walk (physical px).
-    home_pos: Arc<Mutex<Option<(i32, i32)>>>,
-    /// Active focus elapsed this cycle — shared so the UI can poll.
-    focus_seconds: Arc<Mutex<u64>>,
-    /// True while the break overlay is up; the focus clock freezes.
-    break_open: Arc<AtomicBool>,
-    /// True while a walk/glide thread is animating the companion window.
-    walking: Arc<AtomicBool>,
-    /// Set to abort an in-flight walk (e.g. the user grabbed the creature).
-    walk_cancel: Arc<AtomicBool>,
-}
-
-/* ─── Settings commands ────────────────────────────────────────────── */
+/* ─── Reading ──────────────────────────────────────────────────────── */
 
 #[tauri::command]
 fn get_settings(state: State<'_, AppState>) -> Settings {
-    state.settings.lock().unwrap().clone()
-}
-
-#[tauri::command]
-fn get_focus_seconds(state: State<'_, AppState>) -> u64 {
-    *state.focus_seconds.lock().unwrap()
+    state.core.lock().unwrap().settings.clone()
 }
 
 #[tauri::command]
 fn get_stats(state: State<'_, AppState>) -> Stats {
-    let mut stats = state.stats.lock().unwrap();
-    stats.normalize_streak();
-    stats.clone()
+    let mut core = state.core.lock().unwrap();
+    core.stats.normalize_streak();
+    core.stats.clone()
 }
 
 #[tauri::command]
-fn update_settings(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    settings: Settings,
-) -> Result<Settings, String> {
+fn get_clock(state: State<'_, AppState>) -> ClockNow {
+    state.core.lock().unwrap().now()
+}
+
+#[tauri::command]
+fn get_journal(state: State<'_, AppState>) -> Journal {
+    state.core.lock().unwrap().journal.clone()
+}
+
+/* ─── Setting the clock ────────────────────────────────────────────── */
+
+#[tauri::command]
+fn update_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> {
     let next = settings.clamp();
-    save_json(&state.settings_path, &next)?;
-    *state.settings.lock().unwrap() = next.clone();
-    let _ = app.emit("nook://settings-changed", next.clone());
+    let state = app.state::<AppState>();
+    save_json(&state.dir.join("settings.json"), &next)?;
+    let length_changed = {
+        let mut core = state.core.lock().unwrap();
+        let changed = core.settings.focus_minutes != next.focus_minutes;
+        core.settings = next.clone();
+        changed
+    };
+    if length_changed {
+        with_clock(&app, |clock| clock.retarget(next.focus_minutes * 60));
+    }
+    let _ = app.emit("busu://settings-changed", next.clone());
     Ok(next)
 }
 
-/* ─── Break windows ────────────────────────────────────────────────── */
+#[tauri::command]
+fn set_remaining(app: AppHandle, seconds: u64) {
+    with_clock(&app, |clock| clock.set_remaining(seconds));
+}
 
-fn open_break(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    state.break_open.store(true, Ordering::SeqCst);
-    // The companion asked from mid-screen; get it out of the way so it never
-    // overlaps the break overlay's breathing sphere / clock. We hide rather
-    // than walk-home because the opaque overlay covers the walk anyway.
-    state.walk_cancel.store(true, Ordering::SeqCst);
-    if let Some(c) = app.get_webview_window("companion") {
-        let _ = c.hide();
+#[tauri::command]
+fn pause(app: AppHandle, paused: bool) {
+    with_clock(&app, |clock| clock.pause(paused));
+}
+
+#[tauri::command]
+fn set_task(app: AppHandle, state: State<'_, AppState>, text: String) {
+    let text = clean(&text);
+    state.core.lock().unwrap().journal.task = (!text.is_empty()).then_some(text);
+    emit_clock(&app);
+    publish_journal(&app);
+}
+
+/* ─── Notes ────────────────────────────────────────────────────────── */
+
+#[tauri::command]
+fn add_note(app: AppHandle, state: State<'_, AppState>, text: String) {
+    let text = clean(&text);
+    if text.is_empty() {
+        return;
+    }
+    let now = Local::now();
+    state.core.lock().unwrap().journal.notes.push(Note {
+        id: format!("t{}", now.timestamp_micros()),
+        at: now.to_rfc3339(),
+        text,
+    });
+    publish_journal(&app);
+}
+
+#[tauri::command]
+fn remove_note(app: AppHandle, state: State<'_, AppState>, id: String) {
+    state
+        .core
+        .lock()
+        .unwrap()
+        .journal
+        .notes
+        .retain(|t| t.id != id);
+    publish_journal(&app);
+}
+
+/* ─── OnBreak ──────────────────────────────────────────────────────── */
+
+fn open_break(app: &AppHandle, feeling: Option<Feeling>) {
+    {
+        let state = app.state::<AppState>();
+        let mut core = state.core.lock().unwrap();
+        core.feeling = feeling;
+        core.clock.begin_break();
+    }
+    emit_clock(app);
+    visit::give_way(app);
+    focus::remember(app);
+    if let Some(w) = companion::window(app) {
+        let _ = w.hide();
     }
     if app.get_webview_window("break").is_some() {
         return;
     }
-    let _ = WebviewWindowBuilder::new(app, "break", WebviewUrl::App("index.html".into()))
+    let opened = WebviewWindowBuilder::new(app, "break", WebviewUrl::App("index.html".into()))
         .title("Break")
         .fullscreen(true)
         .decorations(false)
         .always_on_top(true)
         .build();
+    if let Err(error) = opened {
+        eprintln!("could not open the break: {error}");
+        leave_break(app);
+    }
 }
 
-#[tauri::command]
-fn open_break_window(app: AppHandle) {
-    open_break(&app);
-}
-
-#[tauri::command]
-fn close_break_window(app: AppHandle, state: State<'_, AppState>, skipped: bool) {
+/// Puts the break away, however it ended. Safe to call twice.
+fn leave_break(app: &AppHandle) {
+    let firsts = {
+        let state = app.state::<AppState>();
+        let mut core = state.core.lock().unwrap();
+        if core.clock.phase != Phase::OnBreak {
+            return;
+        }
+        core.clock.leave_break();
+        core.feeling = None;
+        core.firsts.take()
+    };
     if let Some(w) = app.get_webview_window("break") {
         let _ = w.close();
     }
-    // Bring the companion back (hidden while the overlay was up) so its
-    // celebrate/droop reaction plays before it strolls home.
-    if let Some(c) = app.get_webview_window("companion") {
-        let _ = c.show();
+    companion::come_back(app);
+    if let Some(w) = companion::window(app).filter(|_| firsts.is_some()) {
+        let _ = w.show();
     }
-    // Break resolved either way — restart the focus cycle.
-    *state.focus_seconds.lock().unwrap() = 0;
-    state.break_open.store(false, Ordering::SeqCst);
-    record_break(&app, skipped);
-    let event = if skipped {
-        "nook://break-skipped"
-    } else {
-        "nook://break-done"
-    };
-    let _ = app.emit(event, ());
-    // Let the reaction (celebrate / droop) play at center, then head home.
-    send_companion_home(&app, 1400);
+    focus::give_back(app);
+    emit_clock(app);
+    match firsts.as_deref() {
+        None => {
+            let _ = app.emit("busu://ask-retired", ());
+        }
+        Some([first, ..]) => {
+            let _ = app.emit("busu://achievement", first);
+            companion::hide_again(app, 5200);
+        }
+        Some([]) => {
+            let _ = app.emit("busu://break-done", ());
+            companion::hide_again(app, 4200);
+        }
+    }
 }
 
-/// Skip straight from the conversation card — no overlay involved.
+// Building a window inside a synchronous command can deadlock, so this one waits
+// its turn on another thread.
+#[tauri::command(async)]
+fn begin_break(app: AppHandle, feeling: Option<Feeling>) {
+    open_break(&app, feeling);
+}
+
+/// How the break left them, on the session it belongs to.
 #[tauri::command]
-fn skip_break(app: AppHandle, state: State<'_, AppState>) {
-    *state.focus_seconds.lock().unwrap() = 0;
-    record_break(&app, true);
-    let _ = app.emit("nook://break-skipped", ());
-    send_companion_home(&app, 1200);
+fn feel_after(app: AppHandle, state: State<'_, AppState>, id: String, after: After) {
+    {
+        let mut core = state.core.lock().unwrap();
+        let session = core.journal.sessions.iter_mut().rev().find(|s| s.id == id);
+        let Some(session) = session else { return };
+        session.after = Some(after);
+    }
+    publish_journal(&app);
 }
 
-/* ─── Companion window: spawn, drag-settle, walks ──────────────────── */
+/// A list of free helplines, by country. The address is fixed here so that no
+/// page can open another one.
+const HELPLINES: &str = "https://findahelpline.com";
 
-fn spawn_companion(app: &AppHandle) {
-    let Ok(w) = WebviewWindowBuilder::new(app, "companion", WebviewUrl::App("index.html".into()))
-        .title("Companion")
-        .inner_size(COMPACT_W, COMPACT_H)
-        .decorations(false)
-        .transparent(true)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .shadow(false)
-        .build()
-    else {
-        return;
+#[tauri::command(async)]
+fn open_helplines(app: AppHandle) {
+    // The break covers the screen, and would cover the browser too.
+    if app.state::<AppState>().core.lock().unwrap().clock.phase == Phase::OnBreak {
+        leave_break(&app);
+        thread::sleep(Duration::from_millis(700));
+    }
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(target_os = "windows") {
+        "explorer"
+    } else {
+        "xdg-open"
     };
+    if let Err(error) = std::process::Command::new(opener).arg(HELPLINES).spawn() {
+        eprintln!("could not open {HELPLINES}: {error}");
+    }
+}
 
+#[tauri::command]
+fn finish_break(app: AppHandle, kind: BreakKind, break_seconds: u64) -> Option<Session> {
+    let session = {
+        let state = app.state::<AppState>();
+        let mut core = state.core.lock().unwrap();
+        // A second call would log the same break twice.
+        if core.clock.phase != Phase::OnBreak || core.firsts.is_some() {
+            return None;
+        }
+        let settings = core.settings.clone();
+        let finished = core.clock.finish(&settings);
+        let marks = core.stats.record_break(false);
+        core.firsts = Some(marks.clone());
+        finished.map(|f| core.log_session(f, Some(kind), break_seconds, marks))
+    };
+    emit_clock(&app);
+    publish_stats(&app);
+    publish_journal(&app);
+    session
+}
+
+#[tauri::command]
+fn close_break(app: AppHandle) {
+    leave_break(&app);
+}
+
+#[tauri::command]
+fn cancel_break(app: AppHandle) {
+    leave_break(&app);
+}
+
+#[tauri::command]
+fn snooze(app: AppHandle, state: State<'_, AppState>, minutes: u64) {
+    state.core.lock().unwrap().clock.set_remaining(minutes * 60);
+    emit_clock(&app);
+    let _ = app.emit("busu://snoozed", ());
+    focus::give_back(&app);
+    go_home(&app, 3000);
+}
+
+/// Asks for a break now, without waiting for the time.
+#[tauri::command]
+fn ask_now(app: AppHandle) {
     let state = app.state::<AppState>();
-    let scale = w.scale_factor().unwrap_or(1.0);
-    let (win_w, win_h) = ((COMPACT_W * scale) as i32, (COMPACT_H * scale) as i32);
-
-    // Always perch lower-right: right edge, a short lift above the corner.
-    let target = w.primary_monitor().ok().flatten().map(|mon| {
-        let mp = mon.position();
-        let ms = mon.size();
-        preferred_perch(mp.x, mp.y, ms.width, ms.height, win_w, win_h, scale)
-    });
-
-    if let Some((x, y)) = target {
-        let _ = w.set_position(PhysicalPosition::new(x, y));
-        *state.home_pos.lock().unwrap() = Some((x, y));
-        let _ = save_json(&state.companion_path, &CompanionPos { x, y });
+    if state.core.lock().unwrap().clock.ask_now() {
+        emit_clock(&app);
+        visit::ask(&app);
     }
 }
 
-/// Swap the companion window between compact and card sizes, keeping its
-/// bottom-center anchored so the creature doesn't jump on screen.
-fn resize_companion(app: &AppHandle, card: bool) {
-    let Some(w) = app.get_webview_window("companion") else {
-        return;
-    };
-    let scale = w.scale_factor().unwrap_or(1.0);
-    let (tw, th) = if card {
-        (CARD_W, CARD_H)
-    } else {
-        (COMPACT_W, COMPACT_H)
-    };
-    let (tw_p, th_p) = ((tw * scale) as i32, (th * scale) as i32);
-    let (pos, size) = match (w.outer_position(), w.outer_size()) {
-        (Ok(p), Ok(s)) => (p, s),
-        _ => return,
-    };
-    if size.width as i32 == tw_p && size.height as i32 == th_p {
-        return;
-    }
-    let cx = pos.x + size.width as i32 / 2;
-    let bottom = pos.y + size.height as i32;
-    let mut nx = cx - tw_p / 2;
-    let mut ny = bottom - th_p;
-    if let Ok(Some(mon)) = w.current_monitor() {
-        let mp = mon.position();
-        let ms = mon.size();
-        nx = nx.min(mp.x + ms.width as i32 - tw_p).max(mp.x);
-        ny = ny.min(mp.y + ms.height as i32 - th_p).max(mp.y);
-    }
-    let _ = w.set_size(tauri::LogicalSize::new(tw, th));
-    let _ = w.set_position(PhysicalPosition::new(nx, ny));
-}
-
-fn ease_in_out(t: f64) -> f64 {
-    if t < 0.5 {
-        4.0 * t * t * t
-    } else {
-        1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
-    }
-}
-
-/// Animate the companion window along the screen: to the middle of the
-/// monitor ("summon") or back to its remembered perch ("home"). The window
-/// itself hops gently along the path — the creature walks, not teleports.
-fn walk_companion(app: &AppHandle, kind: &'static str) {
-    let Some(w) = app.get_webview_window("companion") else {
-        return;
-    };
-    let state = app.state::<AppState>();
-    if state.walking.swap(true, Ordering::SeqCst) {
-        return; // one walk at a time
-    }
-    state.walk_cancel.store(false, Ordering::SeqCst);
-    let walking = state.walking.clone();
-    let cancel = state.walk_cancel.clone();
-    let home = state.home_pos.clone();
-    let app = app.clone();
-
-    thread::spawn(move || {
-        let finish = |app: &AppHandle, walking: &AtomicBool, kind: &str| {
-            walking.store(false, Ordering::SeqCst);
-            let _ = app.emit("nook://walk-finished", kind);
-        };
-
-        let start = match w.outer_position() {
-            Ok(p) => p,
-            Err(_) => {
-                finish(&app, &walking, kind);
-                return;
-            }
-        };
-        let scale = w.scale_factor().unwrap_or(1.0);
-
-        let target: Option<(f64, f64)> = if kind == "summon" {
-            match (w.current_monitor(), w.outer_size()) {
-                (Ok(Some(mon)), Ok(size)) => {
-                    let mp = mon.position();
-                    let ms = mon.size();
-                    Some((
-                        mp.x as f64 + (ms.width as f64 - size.width as f64) / 2.0,
-                        mp.y as f64 + ms.height as f64 * 0.42 - size.height as f64 / 2.0,
-                    ))
-                }
-                _ => None,
-            }
-        } else {
-            home.lock().unwrap().map(|(x, y)| (x as f64, y as f64))
-        };
-
-        let Some((tx, ty)) = target else {
-            finish(&app, &walking, kind);
-            return;
-        };
-        let (sx, sy) = (start.x as f64, start.y as f64);
-        let dist = ((tx - sx).powi(2) + (ty - sy).powi(2)).sqrt();
-        if dist < 6.0 * scale {
-            if kind == "summon" {
-                resize_companion(&app, true);
-            }
-            finish(&app, &walking, kind);
-            return;
-        }
-
-        let ms_total = ((dist / (440.0 * scale)) * 1000.0).clamp(650.0, 2200.0);
-        let dir = if tx >= sx { 1.0 } else { -1.0 };
-        let _ = app.emit(
-            "nook://walk",
-            serde_json::json!({ "dir": dir, "ms": ms_total, "kind": kind }),
-        );
-
-        // A gentle step-bounce along the path — fewer hops on longer strolls so
-        // the gait stays even instead of frantic.
-        let hops = (dist / (130.0 * scale)).round().clamp(1.0, 9.0);
-        // Time-based sampling: derive position from the real elapsed clock every
-        // frame. A slow set_position then never accumulates lag or judder — the
-        // motion stays locked to wall-time and simply resamples ahead after a
-        // hitch, which is the difference between buttery and stuttery here.
-        let started = Instant::now();
-        loop {
-            if cancel.load(Ordering::SeqCst) {
-                finish(&app, &walking, "cancelled");
-                return;
-            }
-            let elapsed = started.elapsed().as_secs_f64() * 1000.0;
-            let t = (elapsed / ms_total).min(1.0);
-            let e = ease_in_out(t);
-            // Bounce eases off toward the end so the arrival is a soft settle.
-            let bounce = (t * hops * std::f64::consts::PI).sin().abs();
-            let hop = bounce * (1.0 - t * 0.4) * 6.0 * scale;
-            let x = sx + (tx - sx) * e;
-            let y = sy + (ty - sy) * e - hop;
-            let _ = w.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
-            if t >= 1.0 {
-                break;
-            }
-            thread::sleep(Duration::from_millis(8));
-        }
-        let _ = w.set_position(PhysicalPosition::new(tx.round() as i32, ty.round() as i32));
-        if kind == "summon" {
-            // Grow into the conversation card before the ask appears.
-            resize_companion(&app, true);
-        }
-        finish(&app, &walking, kind);
-    });
-}
-
-/// Shrink back to compact and stroll back to the remembered perch, after a
-/// short beat so the reaction animation can land first.
-fn send_companion_home(app: &AppHandle, delay_ms: u64) {
-    let app = app.clone();
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(delay_ms));
-        resize_companion(&app, false);
-        walk_companion(&app, "home");
-    });
-}
-
-/// The user grabbed the creature mid-walk — stop steering the window.
 #[tauri::command]
-fn cancel_companion_walk(state: State<'_, AppState>) {
-    state.walk_cancel.store(true, Ordering::SeqCst);
-}
-
-/// Pins the companion to its lower-right perch (on launch and after a walk
-/// home): right edge, a short lift above the bottom corner. Nook always lives
-/// there — below mid-screen, clear of the dock.
-#[tauri::command]
-fn settle_companion(app: AppHandle, state: State<'_, AppState>) -> String {
-    if state.walking.load(Ordering::SeqCst) {
-        return "busy".into();
-    }
-    let Some(w) = app.get_webview_window("companion") else {
-        return "right".into();
-    };
-    let (pos, size) = match (w.outer_position(), w.outer_size()) {
-        (Ok(p), Ok(s)) => (p, s),
-        _ => return "right".into(),
-    };
-    let scale = w.scale_factor().unwrap_or(1.0);
-
-    let (mut x, mut y) = (pos.x, pos.y);
-    let side = "right";
-    if let Ok(Some(mon)) = w.current_monitor() {
-        let mp = mon.position();
-        let ms = mon.size();
-        (x, y) = preferred_perch(
-            mp.x,
-            mp.y,
-            ms.width,
-            ms.height,
-            size.width as i32,
-            size.height as i32,
-            scale,
-        );
-    }
-
-    if x != pos.x || y != pos.y {
-        // Soft eased glide into the snapped spot.
-        let w2 = w.clone();
-        let (fx, fy) = (x, y);
-        let (ox, oy) = (pos.x as f64, pos.y as f64);
-        thread::spawn(move || {
-            const FRAMES: u32 = 11;
-            for i in 1..=FRAMES {
-                let t = f64::from(i) / f64::from(FRAMES);
-                let e = 1.0 - (1.0 - t).powi(3);
-                let _ = w2.set_position(PhysicalPosition::new(
-                    (ox + (fx as f64 - ox) * e).round() as i32,
-                    (oy + (fy as f64 - oy) * e).round() as i32,
-                ));
-                thread::sleep(Duration::from_millis(15));
+fn skip_break(app: AppHandle) {
+    let skipped = {
+        let state = app.state::<AppState>();
+        let mut core = state.core.lock().unwrap();
+        // A break nobody needed yet cannot be skipped, only put off.
+        let skipped = !core.clock.wave_off();
+        if skipped {
+            let settings = core.settings.clone();
+            let finished = core.clock.finish(&settings);
+            core.stats.record_break(true);
+            if let Some(finished) = finished {
+                core.log_session(finished, None, 0, Vec::new());
             }
-        });
-    }
-
-    *state.home_pos.lock().unwrap() = Some((x, y));
-    let _ = save_json(&state.companion_path, &CompanionPos { x, y });
-
-    // If a break ask was interrupted by the drag, re-open the card in place.
-    let due = {
-        let target = state.settings.lock().unwrap().focus_minutes.saturating_mul(60);
-        *state.focus_seconds.lock().unwrap() >= target
-            && !state.break_open.load(Ordering::SeqCst)
+        }
+        skipped
     };
-    if due {
-        resize_companion(&app, true);
+    emit_clock(&app);
+    if skipped {
+        publish_stats(&app);
+        publish_journal(&app);
     }
-
-    side.into()
+    let _ = app.emit("busu://break-skipped", ());
+    focus::give_back(&app);
+    go_home(&app, 3200);
 }
 
-/* ─── Focus clock ──────────────────────────────────────────────────── */
+/* ─── Windows ──────────────────────────────────────────────────────── */
+
+#[tauri::command]
+fn open_home(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Opens Busu Busu's ear, wherever the person is.
+fn start_capture(app: &AppHandle) {
+    if app.state::<AppState>().core.lock().unwrap().clock.phase == Phase::OnBreak {
+        return;
+    }
+    focus::remember(app);
+    let listening = if visit::is_on(app) {
+        visit::window(app)
+    } else {
+        companion::window(app)
+    };
+    if let Some(w) = listening {
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = app.emit(&format!("busu://capture/{}", w.label()), ());
+    }
+}
+
+#[tauri::command]
+fn finish_capture(app: AppHandle) {
+    focus::give_back(&app);
+    companion::hide_again(&app, 2600);
+}
+
+/* ─── Time ─────────────────────────────────────────────────────────── */
 
 fn read_idle_seconds() -> u64 {
-    match user_idle::UserIdle::get_time() {
-        Ok(t) => {
-            let secs = t.as_seconds();
-            // HIDIdleTime can return garbage on some macOS builds; treat
-            // absurd values as "actively using the machine".
-            if secs > 24 * 3600 {
-                0
-            } else {
-                secs
+    // Some macOS builds report nonsense; treat it as someone being here.
+    user_idle::UserIdle::get_time()
+        .map(|t| t.as_seconds())
+        .ok()
+        .filter(|s| *s <= 24 * 3600)
+        .unwrap_or(0)
+}
+
+/// For trying things out: BUSU_SPEED=60 makes an hour of focus take a minute,
+/// and takes it that someone is at the keyboard. Debug builds only.
+fn pretend_speed() -> Option<u32> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var("BUSU_SPEED")
+        .ok()?
+        .parse()
+        .ok()
+        .filter(|speed| *speed > 0)
+}
+
+fn keep_time(app: AppHandle) {
+    let speed = pretend_speed();
+    let second = Duration::from_secs(1) / speed.unwrap_or(1);
+    let mut unsaved: u32 = 0;
+    let mut last = SystemTime::now();
+    loop {
+        thread::sleep(second);
+        // A sleeping computer stops this thread; the gap is time away.
+        let now = SystemTime::now();
+        let gap = now.duration_since(last).unwrap_or_default().as_secs();
+        last = now;
+        let idle = match speed {
+            Some(_) => 0,
+            None => read_idle_seconds().max(if gap > 5 { gap } else { 0 }),
+        };
+
+        let (event, counted, soon) = {
+            let state = app.state::<AppState>();
+            let mut core = state.core.lock().unwrap();
+            let settings = core.settings.clone();
+            let before = core.clock.elapsed;
+            let event = core.clock.tick(idle, &settings);
+            let counted = core.clock.elapsed > before;
+            if counted {
+                core.began.get_or_insert_with(Local::now);
+                core.stats.today().focus_seconds += 1;
             }
+            (event, counted, core.clock.about_to_ask())
+        };
+        if soon {
+            visit::prepare(&app);
+        } else if event != Some(Event::Ask) && !is_asking(&app) {
+            visit::call_off(&app);
         }
-        Err(_) => 0,
+        emit_clock(&app);
+        if counted {
+            unsaved += 1;
+        }
+        if unsaved >= SAVE_EVERY_TICKS {
+            unsaved = 0;
+            publish_stats(&app);
+        }
+        if let Some(event) = event {
+            respond(&app, event);
+        }
     }
 }
 
-fn spawn_focus_clock(app: AppHandle) {
-    let state = app.state::<AppState>();
-    let settings = state.settings.clone();
-    let focus_seconds = state.focus_seconds.clone();
-    let break_open = state.break_open.clone();
-    let stats = state.stats.clone();
-    let stats_path = state.stats_path.clone();
+fn is_asking(app: &AppHandle) -> bool {
+    app.state::<AppState>().core.lock().unwrap().clock.phase == Phase::Asking
+}
 
-    thread::spawn(move || {
-        let mut was_idle = false;
-        // Seconds the ask has gone unanswered; drives the escalation timeout.
-        let mut due_for: u64 = 0;
-        // Ticks of unsaved daily focus time; flushed periodically.
-        let mut dirty_ticks: u32 = 0;
-        loop {
-            thread::sleep(Duration::from_secs(1));
-            if break_open.load(Ordering::SeqCst) {
-                due_for = 0;
-                continue; // clock freezes while the overlay is up
-            }
-            let (focus_minutes, idle_threshold) = {
-                let s = settings.lock().unwrap();
-                (s.focus_minutes, s.idle_seconds)
-            };
-
-            let idle_secs = read_idle_seconds();
-            let is_idle = idle_secs > idle_threshold;
-            if is_idle && !was_idle {
-                let _ = app.emit("nook://system-idle", ());
-                // Wander home to nap instead of dozing off mid-room.
-                send_companion_home(&app, 400);
-            }
-            if !is_idle && was_idle {
-                let _ = app.emit("nook://system-active", ());
-                *focus_seconds.lock().unwrap() = 0; // returning from idle counts as a rest
-                due_for = 0;
-            }
-            was_idle = is_idle;
-
-            let target = focus_minutes.saturating_mul(60);
-            let due = {
-                let mut fs = focus_seconds.lock().unwrap();
-                // Hold at the target while the break is pending, so the UI
-                // shows a full block instead of silently restarting the cycle.
-                if !is_idle && *fs < target {
-                    *fs += 1;
-                    // Also feed the daily total for the dashboard.
-                    let mut st = stats.lock().unwrap();
-                    st.days.entry(today_key()).or_default().focus_seconds += 1;
-                    dirty_ticks += 1;
-                }
-                let _ = app.emit("nook://focus-tick", *fs);
-                *fs >= target
-            };
-
-            if dirty_ticks >= 30 {
-                dirty_ticks = 0;
-                let snapshot = {
-                    let mut st = stats.lock().unwrap();
-                    st.normalize_streak();
-                    let _ = save_json(&stats_path, &*st);
-                    st.clone()
-                };
-                let _ = app.emit("nook://stats-changed", snapshot);
-            }
-
-            if due && !is_idle {
-                if due_for == 0 {
-                    let _ = app.emit("nook://break-due", ());
-                    // The creature physically walks to mid-screen to ask.
-                    walk_companion(&app, "summon");
-                }
-                due_for += 1;
-                if due_for >= BREAK_GRACE_SECONDS {
-                    // Soft consent never came — escalate to the overlay.
-                    due_for = 0;
-                    break_open.store(true, Ordering::SeqCst);
-                    let handle = app.clone();
-                    let _ = app.run_on_main_thread(move || open_break(&handle));
-                }
-            } else if !due {
-                due_for = 0;
-            }
+fn respond(app: &AppHandle, event: Event) {
+    match event {
+        Event::Ask => visit::ask(app),
+        Event::RetireAsk => {
+            let _ = app.emit("busu://ask-retired", ());
+            go_home(app, 300);
         }
+        Event::Insist => open_break(app, None),
+        Event::WentIdle { uncount } => {
+            {
+                let state = app.state::<AppState>();
+                let mut core = state.core.lock().unwrap();
+                let today = core.stats.today();
+                today.focus_seconds = today.focus_seconds.saturating_sub(uncount);
+            }
+            publish_stats(app);
+            let _ = app.emit("busu://system-idle", ());
+            go_home(app, 400);
+        }
+        Event::CameBack { finished } => {
+            let took_break = finished.is_some();
+            {
+                let state = app.state::<AppState>();
+                let mut core = state.core.lock().unwrap();
+                if let Some(finished) = finished {
+                    let marks = core.stats.record_break(false);
+                    let away = finished.away_seconds;
+                    core.log_session(finished, Some(BreakKind::Move), away, marks);
+                }
+                core.began = None;
+            }
+            if took_break {
+                publish_stats(app);
+                publish_journal(app);
+            }
+            let _ = app.emit("busu://system-active", took_break);
+        }
+    }
+}
+
+/* ─── Start ────────────────────────────────────────────────────────── */
+
+fn build_tray(
+    app: &AppHandle,
+    pause_item: &MenuItem<Wry>,
+    hide_item: &MenuItem<Wry>,
+) -> tauri::Result<()> {
+    let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
+    let menu = Menu::with_items(
+        app,
+        &[
+            &item("open", concat!("Open ", name!()))?,
+            &item("ask", "Come over now")?,
+            &item("break", "Take a break")?,
+            &item("capture", "Jot something down")?,
+            pause_item,
+            hide_item,
+            &PredefinedMenuItem::separator(app)?,
+            &item("quit", concat!("Quit ", name!()))?,
+        ],
+    )?;
+    let tray = TrayIconBuilder::new().menu(&menu).tooltip(name!());
+    // The Mac's menu bar wants a silhouette, which it paints to suit the wallpaper.
+    #[cfg(target_os = "macos")]
+    let tray = tray
+        .icon(tauri::image::Image::from_bytes(include_bytes!(
+            "../icons/tray.png"
+        ))?)
+        .icon_as_template(true);
+    #[cfg(not(target_os = "macos"))]
+    let tray = match app.default_window_icon() {
+        Some(icon) => tray.icon(icon.clone()),
+        None => tray,
+    };
+    tray.on_menu_event(|app, event| match event.id().as_ref() {
+        "open" => open_home(app.clone()),
+        "break" => {
+            let app = app.clone();
+            thread::spawn(move || open_break(&app, None));
+        }
+        "ask" => ask_now(app.clone()),
+        "capture" => start_capture(app),
+        "hide" => {
+            let hidden = app.state::<AppState>().perch.lock().unwrap().hidden;
+            companion::hide_companion(app.clone(), !hidden);
+        }
+        "pause" => {
+            let paused = app.state::<AppState>().core.lock().unwrap().clock.phase == Phase::Paused;
+            pause(app.clone(), !paused);
+        }
+        "quit" => app.exit(0),
+        _ => {}
+    })
+    .build(app)?;
+    Ok(())
+}
+
+fn setup(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = app.path().app_config_dir()?;
+    records::move_in(&dir, &dir.with_file_name(FORMER_FOLDER));
+    let settings = load_json::<Settings>(&dir.join("settings.json")).clamp();
+    let perch = load_json::<Perch>(&dir.join("perch.json"));
+    let pause_item = MenuItem::with_id(app, "pause", "Pause", true, None::<&str>)?;
+    let hide_item = MenuItem::with_id(app, "hide", hide_label(perch.hidden), true, None::<&str>)?;
+    app.manage(AppState {
+        core: Mutex::new(Core {
+            clock: Clock::new(settings.focus_minutes * 60),
+            settings,
+            stats: load_json(&dir.join("stats.json")),
+            journal: load_json(&dir.join("journal.json")),
+            began: None,
+            firsts: None,
+            feeling: None,
+        }),
+        solid: Mutex::default(),
+        walk: AtomicU64::new(0),
+        perch: Mutex::new(perch),
+        perched: AtomicBool::new(false),
+        carried: AtomicBool::new(false),
+        visiting: AtomicBool::new(false),
+        dir,
+        pause_item: pause_item.clone(),
+        hide_item: hide_item.clone(),
+        paused_shown: AtomicBool::new(false),
     });
+
+    build_tray(app, &pause_item, &hide_item)?;
+    companion::spawn(app)?;
+    // Another app may own the shortcut. Busu Busu still listens through its menu.
+    let shortcut = app
+        .global_shortcut()
+        .on_shortcut(CAPTURE_SHORTCUT, |app, _, event| {
+            if event.state == ShortcutState::Pressed {
+                start_capture(app);
+            }
+        });
+    if let Err(error) = shortcut {
+        eprintln!("{CAPTURE_SHORTCUT} is taken: {error}");
+    }
+    let handle = app.clone();
+    thread::spawn(move || keep_time(handle));
+    Ok(())
 }
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_sql::Builder::default().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
-            open_break_window,
-            close_break_window,
-            skip_break,
             get_settings,
             update_settings,
-            get_focus_seconds,
             get_stats,
-            settle_companion,
-            cancel_companion_walk
+            get_clock,
+            get_journal,
+            set_remaining,
+            set_task,
+            pause,
+            add_note,
+            remove_note,
+            begin_break,
+            finish_break,
+            feel_after,
+            open_helplines,
+            close_break,
+            cancel_break,
+            ask_now,
+            snooze,
+            skip_break,
+            open_home,
+            finish_capture,
+            companion::settle_companion,
+            companion::get_perch,
+            companion::move_companion,
+            companion::hide_companion,
+            companion::pick_up_companion,
+            companion::put_down_companion,
+            companion::set_hit_areas,
+            visit::start_visit,
+            visit::visit_began,
+            visit::end_visit,
         ])
-        .setup(|app| {
-            let settings_path = config_file(app.handle(), "settings.json");
-            let stats_path = config_file(app.handle(), "stats.json");
-            let companion_path = config_file(app.handle(), "companion.json");
-
-            let settings: Settings = load_json::<Settings>(&settings_path).clamp();
-            let mut stats: Stats = load_json(&stats_path);
-            stats.normalize_streak();
-
-            app.manage(AppState {
-                settings: Arc::new(Mutex::new(settings)),
-                settings_path,
-                stats: Arc::new(Mutex::new(stats)),
-                stats_path,
-                companion_path,
-                home_pos: Arc::new(Mutex::new(None)),
-                focus_seconds: Arc::new(Mutex::new(0)),
-                break_open: Arc::new(AtomicBool::new(false)),
-                walking: Arc::new(AtomicBool::new(false)),
-                walk_cancel: Arc::new(AtomicBool::new(false)),
-            });
-
-            let handle = app.handle().clone();
-            spawn_companion(&handle);
-            spawn_focus_clock(handle);
-            Ok(())
+        .setup(|app| setup(app.handle()))
+        .on_window_event(|w, event| match (w.label(), event) {
+            // Closing the main window leaves Busu Busu on the desktop.
+            ("main", WindowEvent::CloseRequested { api, .. }) => {
+                api.prevent_close();
+                let _ = w.hide();
+            }
+            ("break", WindowEvent::Destroyed) => leave_break(w.app_handle()),
+            _ => {}
         })
-        .run(tauri::generate_context!())
-        .expect("error while running nook");
+        .build(tauri::generate_context!())
+        .expect("error while building busu busu")
+        .run(|app, event| match event {
+            RunEvent::Exit => {
+                let state = app.state::<AppState>();
+                let stats = state.core.lock().unwrap().stats.clone();
+                state.save("stats.json", &stats);
+            }
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => open_home(app.clone()),
+            _ => {}
+        });
 }

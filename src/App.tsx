@@ -1,172 +1,54 @@
 import { useEffect } from "react";
 import { MotionConfig } from "motion/react";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { useNook, type AvatarState, type Settings, type Side, type Stats } from "./state/store";
-import { achievementDef } from "./lib/gamification";
-import { celebrateLine, disappointLine, wakeLine } from "./lib/nookVoice";
-import Dashboard from "./windows/Dashboard";
+import { invoke, listen, windowLabel } from "./lib/core";
+import { useBusu, type Clock, type Journal, type Perch, type Settings, type Stats } from "./state/store";
+import Break from "./windows/Break";
 import Companion from "./windows/Companion";
-import BreakOverlay from "./windows/BreakOverlay";
+import Home from "./windows/Home";
+import Visit from "./windows/Visit";
+
+/** Every window keeps the same copy of what the native core knows. */
+function useCore() {
+  useEffect(() => {
+    const { setSettings, setStats, setJournal, setClock, setPerch, tickDay } = useBusu.getState();
+    const offs = [
+      listen<Clock>("busu://clock", setClock),
+      listen<Journal>("busu://journal", setJournal),
+      listen<Settings>("busu://settings-changed", setSettings),
+      listen<Stats>("busu://stats-changed", setStats),
+      listen<Perch>("busu://perch", setPerch),
+    ];
+    // Ask once as well: events sent before this window loaded are gone.
+    Promise.all([
+      invoke("get_settings").then(setSettings),
+      invoke("get_stats").then(setStats),
+      invoke("get_perch").then(setPerch),
+      invoke("get_journal").then(setJournal),
+      invoke("get_clock").then(setClock),
+    ])
+      .then(tickDay)
+      .catch((error) => console.error("Could not reach the core:", error));
+    const minute = setInterval(tickDay, 60_000);
+    return () => {
+      clearInterval(minute);
+      offs.forEach((off) => off());
+    };
+  }, []);
+}
+
+const SURFACES = { main: Home, companion: Companion, visit: Visit, break: Break };
 
 /**
- * Reaction states are transient — they settle back to a resting state after
- * a beat (spec: disappointment lasts <3s, never lingers).
- */
-let settleTimer: ReturnType<typeof setTimeout> | undefined;
-function settle(next: AvatarState, ms: number) {
-  clearTimeout(settleTimer);
-  settleTimer = setTimeout(() => useNook.getState().setAvatar(next), ms);
-}
-function cancelSettle() {
-  clearTimeout(settleTimer);
-}
-
-let quipTimer: ReturnType<typeof setTimeout> | undefined;
-function flashQuip(text: string, ms = 4000) {
-  clearTimeout(quipTimer);
-  useNook.getState().setQuip(text);
-  quipTimer = setTimeout(() => useNook.getState().setQuip(null), ms);
-}
-
-interface WalkPayload {
-  dir: number;
-  ms: number;
-  kind: "summon" | "home" | "cancelled";
-}
-
-const s = () => useNook.getState();
-
-function onWalk(payload: WalkPayload) {
-  cancelSettle();
-  s().setWalkDir(payload.dir >= 0 ? 1 : -1);
-  s().setWalkMs(payload.ms);
-  s().setSide("float"); // centered in its window while it travels
-  s().setAvatar("walking");
-}
-
-function adoptSide(side: string) {
-  if (side !== "busy") s().setSide(side as Side);
-}
-
-function onWalkFinished(kind: string) {
-  if (kind === "summon" && s().breakDue) {
-    s().setAvatar("asking");
-    return;
-  }
-  if (s().avatar === "walking") settle("idle", 200);
-  // Back at the perch: re-derive which edge we're hugging (companion only —
-  // settle_companion moves that window, so other windows must not call it).
-  if (kind === "home" && getCurrentWindow().label === "companion") {
-    invoke<string>("settle_companion").then(adoptSide).catch(() => {});
-  }
-}
-
-function onSystemIdle() {
-  cancelSettle();
-  s().setBreakDue(false);
-  s().setAvatar("sleeping");
-  flashQuip("Going quiet for a bit…", 2500);
-}
-
-function onSystemActive() {
-  s().setAvatar("waving");
-  flashQuip(wakeLine(), 2800);
-  settle("idle", 2000);
-}
-
-function onAchievement(slug: string) {
-  const def = achievementDef(slug);
-  s().setAchievement(slug);
-  if (def) flashQuip(`${def.emoji} Badge unlocked — ${def.name}!`, 4500);
-  setTimeout(() => s().setAchievement(null), 5000);
-}
-
-function onBreakDone() {
-  s().setBreakDue(false);
-  s().setAvatar("celebrating");
-  flashQuip(celebrateLine(), 3500);
-  settle("idle", 3000);
-}
-
-function onBreakSkipped() {
-  s().setBreakDue(false);
-  s().setAvatar("disappointed");
-  flashQuip(disappointLine(), 3000);
-  settle("idle", 2500);
-}
-
-/**
- * One React bundle, three windows. Tauri gives each window a label;
- * we render the right surface for it. Keeps the design system and
- * store shared without duplicating builds.
+ * One React bundle, four windows. Tauri gives each window a label;
+ * we render the right surface for it.
  */
 export default function App() {
-  const label = getCurrentWindow().label;
-  const daySignal = useNook((s) => s.daySignal);
-  const tickDay = useNook((s) => s.tickDay);
-
+  const daySignal = useBusu((s) => s.daySignal);
+  useCore();
   useEffect(() => {
     document.documentElement.dataset.daySignal = daySignal;
   }, [daySignal]);
 
-  useEffect(() => {
-    const id = setInterval(tickDay, 60_000);
-    return () => clearInterval(id);
-  }, [tickDay]);
-
-  useEffect(() => {
-    const { setSettings, setStats } = useNook.getState();
-    invoke<Settings>("get_settings").then(setSettings).catch(() => {});
-    invoke<Stats>("get_stats").then(setStats).catch(() => {});
-  }, []);
-
-  // Poll focus as the source of truth — events can miss a tick on cold start.
-  useEffect(() => {
-    let cancelled = false;
-    const pull = () => {
-      invoke<number>("get_focus_seconds")
-        .then((n) => {
-          if (!cancelled) useNook.getState().setFocusSeconds(n);
-        })
-        .catch(() => {});
-    };
-    pull();
-    const id = setInterval(pull, 1000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, []);
-
-  useEffect(() => {
-    const subs = [
-      // The walk event choreographs the avatar from break-due onward.
-      listen("nook://break-due", () => s().setBreakDue(true)),
-      listen<WalkPayload>("nook://walk", (e) => onWalk(e.payload)),
-      listen<string>("nook://walk-finished", (e) => onWalkFinished(e.payload)),
-      listen("nook://system-idle", onSystemIdle),
-      listen("nook://system-active", onSystemActive),
-      listen<number>("nook://focus-tick", (e) => s().setFocusSeconds(e.payload)),
-      listen<Settings>("nook://settings-changed", (e) => s().setSettings(e.payload)),
-      listen<Stats>("nook://stats-changed", (e) => s().setStats(e.payload)),
-      listen<string>("nook://achievement", (e) => onAchievement(e.payload)),
-      listen("nook://break-done", onBreakDone),
-      listen("nook://break-skipped", onBreakSkipped),
-    ];
-    const unlisten = (p: Promise<() => void>) => p.then((un) => un());
-    return () => {
-      cancelSettle();
-      subs.forEach(unlisten);
-    };
-  }, []);
-
-  let surface = <Dashboard />;
-  if (label === "companion") surface = <Companion />;
-  if (label === "break") surface = <BreakOverlay />;
-
-  // Collapses JS-driven springs under prefers-reduced-motion (CSS media query
-  // in base.css only covers CSS animations) — non-negotiable per the spec.
-  return <MotionConfig reducedMotion="user">{surface}</MotionConfig>;
+  const Surface = SURFACES[windowLabel()] ?? Home;
+  return <MotionConfig reducedMotion="user"><Surface /></MotionConfig>;
 }

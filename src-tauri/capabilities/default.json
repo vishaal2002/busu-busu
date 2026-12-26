@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default capabilities for Nook windows",
-  "windows": ["main", "companion", "break"],
+  "description": "Default capabilities for Busu Busu windows",
+  "windows": ["main", "companion", "visit", "break"],
   "permissions": [
     "core:default",
     "core:event:default",
