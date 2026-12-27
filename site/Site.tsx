@@ -16,7 +16,6 @@ import { useTogether, type Together } from "./useTogether";
 
 /** A phone or a tablet: Busu Busu can be met here, but it lives on computers. */
 const inHand = window.matchMedia("(pointer: coarse) and (hover: none)").matches;
-const onMac = !inHand && /Mac/.test(navigator.userAgent);
 const onWindows = !inHand && /Windows/.test(navigator.userAgent);
 const PAINT_BAR: Record<DaySignal, string> = { dawn: "#e78795", day: "#2aa79f", dusk: "#eb9d2c", night: "#0e2f7c" };
 
@@ -197,7 +196,11 @@ export function Site() {
           {failed && <img className="still" src={`${import.meta.env.BASE_URL}share.jpg`} alt="Busu Busu, a fluffy orange creature with teal ears" />}
           <h1 id="hello-title" className="title-xl">A fluffy friend for long laptop days</h1>
           <p className="lead">It lives on your desktop, notices when you've worked too long, and comes over to ask how you are.</p>
-          {inHand ? <SendButton /> : onMac ? <MacButton /> : onWindows ? <WindowsButton /> : <a className="pill big" href="#download">Bring it home</a>}
+          {inHand ? <SendButton /> : (
+            <div className="downloads">
+              {onWindows ? <><WindowsButton /><MacButton /></> : <><MacButton /><WindowsButton /></>}
+            </div>
+          )}
         </Scene>
 
         <Scene id="tired">
