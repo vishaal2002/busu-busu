@@ -1,6 +1,8 @@
 # Microsoft Store: what goes in every box
 
-Partner Center, Busu Busu, **Start submission**. Then section by section.
+It has been in the Store since December 27, 2026: <https://apps.microsoft.com/detail/9PH600SGXKF4>
+
+For the next version: Partner Center, Busu Busu, **Start submission**. Then section by section.
 
 ## Pricing and availability
 

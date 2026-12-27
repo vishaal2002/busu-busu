@@ -17,6 +17,7 @@ import { useTogether, type Together } from "./useTogether";
 /** A phone or a tablet: Busu Busu can be met here, but it lives on computers. */
 const inHand = window.matchMedia("(pointer: coarse) and (hover: none)").matches;
 const onMac = !inHand && /Mac/.test(navigator.userAgent);
+const onWindows = !inHand && /Windows/.test(navigator.userAgent);
 const PAINT_BAR: Record<DaySignal, string> = { dawn: "#e78795", day: "#2aa79f", dusk: "#eb9d2c", night: "#0e2f7c" };
 
 /** The words of one part of the page. They make way while the light changes. */
@@ -46,6 +47,14 @@ function MacButton() {
   return (
     <a className="pill big" href={LINKS.mac}>
       <AppleLogo weight="fill" aria-hidden /> Download for Mac
+    </a>
+  );
+}
+
+function WindowsButton() {
+  return (
+    <a className="pill big" href={LINKS.windows} target="_blank" rel="noreferrer">
+      <WindowsLogo weight="fill" aria-hidden /> Get it for Windows
     </a>
   );
 }
@@ -188,7 +197,7 @@ export function Site() {
           {failed && <img className="still" src={`${import.meta.env.BASE_URL}share.jpg`} alt="Busu Busu, a fluffy orange creature with teal ears" />}
           <h1 id="hello-title" className="title-xl">A fluffy friend for long laptop days</h1>
           <p className="lead">It lives on your desktop, notices when you've worked too long, and comes over to ask how you are.</p>
-          {inHand ? <SendButton /> : onMac ? <MacButton /> : <a className="pill big" href="#download">Bring it home</a>}
+          {inHand ? <SendButton /> : onMac ? <MacButton /> : onWindows ? <WindowsButton /> : <a className="pill big" href="#download">Bring it home</a>}
         </Scene>
 
         <Scene id="tired">
@@ -223,7 +232,13 @@ export function Site() {
               <>
                 <p className="lead">Busu Busu lives on computers. Send yourself the link and open it there.</p>
                 <SendButton />
-                <p>Free, for any Mac with macOS 12 or later.</p>
+                <p>Free, for Macs with macOS 12 or later, and PCs with Windows 10 or 11.</p>
+              </>
+            ) : onWindows ? (
+              <>
+                <p className="lead">Free from the Microsoft Store, for Windows 10 and 11.</p>
+                <WindowsButton />
+                <p>On a Mac too? <a href={LINKS.mac}>Download it for Mac</a>, with macOS 12 or later.</p>
               </>
             ) : (
               <>
@@ -236,14 +251,9 @@ export function Site() {
                   <li>Open System Settings, then Privacy &amp; Security.</li>
                   <li>Scroll down to Busu Busu and choose <b>Open Anyway</b>.</li>
                 </ol>
+                <p>On a PC too? <a href={LINKS.windows} target="_blank" rel="noreferrer">Get it for Windows</a>, free from the Microsoft Store.</p>
               </>
             )}
-            <div className="windows">
-              <WindowsLogo weight="fill" aria-hidden />
-              {LINKS.windows
-                ? <a className="pill" href={LINKS.windows} target="_blank" rel="noreferrer">Get it from the Microsoft Store</a>
-                : <p>The Windows version is on its way to the Microsoft Store.</p>}
-            </div>
           </div>
         </Scene>
 

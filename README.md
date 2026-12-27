@@ -101,7 +101,9 @@ Free, for any Mac with macOS 12 or later. Apple hasn't checked Busu Busu yet, so
 2. Open System Settings, then Privacy & Security.
 3. Scroll down to Busu Busu and choose **Open Anyway**.
 
-The Windows version is on its way to the Microsoft Store.
+### [Get it for Windows](https://apps.microsoft.com/detail/9PH600SGXKF4)
+
+Free from the Microsoft Store, for Windows 10 (version 2004 or later) and Windows 11.
 
 Or meet it first on [its website](https://vishaal2002.github.io/busu-busu/). It lives there too.
 
@@ -121,7 +123,7 @@ npm run tauri dev
 Just want to meet it? `npm run dev` opens its room in your browser, at `http://localhost:5173`.
 
 > [!NOTE]
-> Busu Busu has only been tried on macOS so far.
+> It builds on macOS and Windows. Nobody has tried Linux yet.
 
 <br>
 

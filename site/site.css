@@ -132,8 +132,6 @@ a { color: inherit; text-underline-offset: 0.16em; text-decoration-thickness: 0.
 .card ol { display: grid; gap: var(--s2); padding-left: 1.3em; }
 .card li::marker { font-weight: 800; }
 .card b { font-weight: 800; }
-.windows { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s3); font-weight: 650; }
-.windows svg { flex: none; width: 30px; height: 30px; }
 
 /* The next morning. */
 #coffee, #coffee .part { min-height: calc(100svh - var(--foot)); }

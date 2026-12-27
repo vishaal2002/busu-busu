@@ -233,4 +233,4 @@ versions still load.
 
 1. Stay home during Do Not Disturb, full-screen apps and presentations
 2. Signing and updates
-3. Windows and Linux
+3. Linux
