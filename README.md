@@ -1,26 +1,26 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-night.webp">
-  <img src="docs/media/hero-day.webp" alt="Busu Busu, a fluffy orange creature with teal ears, waving between two woolly words that spell its name" width="100%">
-</picture>
-
 # Busu Busu
 
 **A fluffy creature that lives on your desktop and looks after you while you work.**
 
-[![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-FFCB2E?style=for-the-badge&logo=buymeacoffee&logoColor=2B1B05)](https://buymeacoffee.com/vishaalkarthik)
-[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-17181C?style=for-the-badge&logo=githubsponsors&logoColor=EA4AAA)](https://github.com/sponsors/vishaal2002)
+<a href="https://github.com/vishaal2002/busu-busu/releases/latest/download/Busu-Busu.dmg"><img src="docs/media/button-mac.png" height="52" alt="Download for Mac"></a>&nbsp;&nbsp;<a href="https://apps.microsoft.com/detail/9PH600SGXKF4"><img src="docs/media/button-windows.png" height="52" alt="Get it for Windows"></a>
+
+Free, with no account. On a Mac, [read this first](#bring-it-home).
+
+<a href="docs/media/film.mp4?raw=true"><img src="docs/media/film.webp" alt="Scenes from the film. An eye opens in orange fur. Two teal ears rise behind a laptop. Busu Busu appears between two woolly words that spell its name, gets sleepier as a number counts down, walks across a desktop to ask how you are, eats a worry, and sneezes the words Go on, take a break all over the place." width="100%"></a>
+
+**[Get the film with sound](docs/media/film.mp4?raw=true)** (59 seconds, 9.5 MB) &nbsp;·&nbsp; [Meet it on its website](https://vishaal2002.github.io/busu-busu/) &nbsp;·&nbsp; [Buy it a coffee](https://buymeacoffee.com/vishaalkarthik)
 
 </div>
 
 <br>
 
-You give most of your day to a laptop. Busu Busu gives some of it back.
+Your computer sees you every single day. It has never once asked how you are.
 
-It sits in the corner and keeps you company. The longer you go without a break, the sleepier
-it gets. When it's time, it waits for a pause in your typing, hops down, walks right up to
-you and asks how you're feeling.
+Busu Busu does. It sits in the corner and keeps you company while you work, and the longer you
+go without a break, the sleepier it gets. When it's time, it waits for a pause in your typing,
+walks right up to you and asks how you're feeling.
 
 <img src="docs/media/visit.webp" alt="Busu Busu walks from the corner of the screen to the middle, growing as it comes closer, and asks how you are" width="100%">
 
@@ -38,6 +38,16 @@ you and asks how you're feeling.
 <img src="docs/media/let-it-go.webp" alt="A worry is typed on the break screen, handed over, and Busu Busu eats it" width="100%">
 
 What you give it to eat is never saved. Not in a file, not in a log, not anywhere.
+
+<br>
+
+## Good manners
+
+- **It waits for a pause.** Mid-sentence? It holds on until you stop typing, for up to six minutes.
+- **It asks once.** No answer means no, and it goes home without a word for a while.
+- **Skipping costs nothing.** No lost streaks, no guilt, no grade for your mood.
+- **It keeps to itself.** No account and no tracking. Everything it remembers is in a few readable files on your computer. [Privacy](PRIVACY.md)
+- **It knows what it isn't.** Busu Busu is good company, not medical care. If things are heavy, it can point you to [people trained to listen](https://findahelpline.com).
 
 <br>
 
@@ -81,16 +91,6 @@ Three times, if you dare.
 
 <br>
 
-## Good manners
-
-- **It waits for a pause.** Mid-sentence? It holds on until you stop typing, for up to six minutes.
-- **It asks once.** No answer means no, and it goes home without a word for a while.
-- **Skipping costs nothing.** No lost streaks, no guilt, no grade for your mood.
-- **It keeps to itself.** No account and no tracking. Everything it remembers is in a few readable files on your computer. [Privacy](PRIVACY.md)
-- **It knows what it isn't.** Busu Busu is good company, not medical care. If things are heavy, it can point you to [people trained to listen](https://findahelpline.com).
-
-<br>
-
 ## Bring it home
 
 ### [Download for Mac](https://github.com/vishaal2002/busu-busu/releases/latest/download/Busu-Busu.dmg)
@@ -105,7 +105,19 @@ Free, for any Mac with macOS 12 or later. Apple hasn't checked Busu Busu yet, so
 
 Free from the Microsoft Store, for Windows 10 (version 2004 or later) and Windows 11.
 
-Or meet it first on [its website](https://vishaal2002.github.io/busu-busu/). It lives there too.
+### Good to know
+
+- **Before you present, pause it** from the menu bar. It doesn't notice full-screen apps or Do Not Disturb yet.
+- **Reading or watching for a long time looks like being away**, because nobody touches the keyboard or mouse. You can change the limit in **Settings**.
+
+<br>
+
+## Help Busu Busu grow
+
+It's free. Coffees pay for new features, and for Apple's yearly fee, so it can open on your Mac without any warnings.
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-FFCB2E?style=for-the-badge&logo=buymeacoffee&logoColor=2B1B05)](https://buymeacoffee.com/vishaalkarthik)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-17181C?style=for-the-badge&logo=githubsponsors&logoColor=EA4AAA)](https://github.com/sponsors/vishaal2002)
 
 <br>
 
@@ -124,15 +136,6 @@ Just want to meet it? `npm run dev` opens its room in your browser, at `http://l
 
 > [!NOTE]
 > It builds on macOS and Windows. Nobody has tried Linux yet.
-
-<br>
-
-## Help Busu Busu grow
-
-It's free. Coffees pay for new features, and for Apple's yearly fee, so it can open on your Mac without any warnings.
-
-[![Buy me a coffee](https://img.shields.io/badge/Buy_me_a_coffee-FFCB2E?style=for-the-badge&logo=buymeacoffee&logoColor=2B1B05)](https://buymeacoffee.com/vishaalkarthik)
-[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-17181C?style=for-the-badge&logo=githubsponsors&logoColor=EA4AAA)](https://github.com/sponsors/vishaal2002)
 
 <br>
 
@@ -197,6 +200,7 @@ With `npm run dev`, choose the moment in the address:
 - `src/busu3d/`: Busu Busu itself, its fur, its room, its pom-poms, your notes and its walk (Three.js)
 - `site/`: the website, with the same creature in it
 - `packaging/windows/`: what the Microsoft Store needs
+- `film/`: how the film was made, from this same code. [How it works](film/README.md)
 - `src/windows/`: one screen per window (`Home`, `Companion`, `Visit`, `Break`)
 - `src/ui/`: the pieces those screens share
 - `src/lib/feelings.ts`: what you can answer, and which break fits it
@@ -216,8 +220,7 @@ saved in `app.nook.desktop`.
 <summary><b>Not done yet</b></summary>
 <br>
 
-- Do Not Disturb, full-screen apps and presentations don't hold Busu Busu back yet. Pause it from the menu bar before you present.
-- Time without touching the keyboard or mouse counts as being away, so long reading or a film ends the session. The limit is in **Settings**.
+- Staying home during Do Not Disturb, full-screen apps and presentations.
 - Giving the keyboard back to the app you were in works on macOS only.
 - The Mac app isn't checked by Apple, and it doesn't update itself.
 
@@ -227,9 +230,13 @@ saved in `app.nook.desktop`.
 
 Why is it like this? [docs/FOUNDATION.md](docs/FOUNDATION.md) has the whole idea, from its manners to its fur.
 
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-night.webp">
+  <img src="docs/media/hero-day.webp" alt="Busu Busu waving goodbye between two woolly words that spell its name" width="100%">
+</picture>
+
 <div align="center">
-<br>
-<img src="src-tauri/icons/128x128@2x.png" width="96" alt="The Busu Busu app icon">
-<br>
 <sub>Go on, take a break.</sub>
 </div>

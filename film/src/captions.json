@@ -1,0 +1,703 @@
+[
+ {
+  "text": "Don't look now.",
+  "start": 0.556,
+  "end": 1.745,
+  "words": [
+   {
+    "text": "Don't",
+    "start": 0.556,
+    "end": 0.676
+   },
+   {
+    "text": "look",
+    "start": 0.676,
+    "end": 0.822
+   },
+   {
+    "text": "now.",
+    "start": 0.822,
+    "end": 1.195
+   }
+  ]
+ },
+ {
+  "text": "But someone's noticed you've been at it all day.",
+  "start": 2.056,
+  "end": 4.668,
+  "words": [
+   {
+    "text": "But",
+    "start": 2.056,
+    "end": 2.149
+   },
+   {
+    "text": "someone's",
+    "start": 2.149,
+    "end": 2.522
+   },
+   {
+    "text": "noticed",
+    "start": 2.535,
+    "end": 2.987
+   },
+   {
+    "text": "you've",
+    "start": 2.987,
+    "end": 3.107
+   },
+   {
+    "text": "been",
+    "start": 3.107,
+    "end": 3.266
+   },
+   {
+    "text": "at",
+    "start": 3.28,
+    "end": 3.386
+   },
+   {
+    "text": "it",
+    "start": 3.386,
+    "end": 3.439
+   },
+   {
+    "text": "all",
+    "start": 3.439,
+    "end": 3.639
+   },
+   {
+    "text": "day.",
+    "start": 3.652,
+    "end": 4.118
+   }
+  ]
+ },
+ {
+  "text": "Your computer sees you every single day.",
+  "start": 5.056,
+  "end": 7.63,
+  "words": [
+   {
+    "text": "Your",
+    "start": 5.056,
+    "end": 5.176
+   },
+   {
+    "text": "computer",
+    "start": 5.176,
+    "end": 5.655
+   },
+   {
+    "text": "sees",
+    "start": 5.655,
+    "end": 6.04
+   },
+   {
+    "text": "you",
+    "start": 6.04,
+    "end": 6.266
+   },
+   {
+    "text": "every",
+    "start": 6.439,
+    "end": 6.745
+   },
+   {
+    "text": "single",
+    "start": 6.758,
+    "end": 7.064
+   },
+   {
+    "text": "day.",
+    "start": 7.064,
+    "end": 7.463
+   }
+  ]
+ },
+ {
+  "text": "It has never once asked how you are.",
+  "start": 7.756,
+  "end": 10.115,
+  "words": [
+   {
+    "text": "It",
+    "start": 7.756,
+    "end": 7.81
+   },
+   {
+    "text": "has",
+    "start": 7.823,
+    "end": 7.956
+   },
+   {
+    "text": "never",
+    "start": 7.956,
+    "end": 8.315
+   },
+   {
+    "text": "once",
+    "start": 8.315,
+    "end": 8.581
+   },
+   {
+    "text": "asked",
+    "start": 8.594,
+    "end": 8.9
+   },
+   {
+    "text": "how",
+    "start": 8.913,
+    "end": 9.033
+   },
+   {
+    "text": "you",
+    "start": 9.046,
+    "end": 9.232
+   },
+   {
+    "text": "are.",
+    "start": 9.232,
+    "end": 9.565
+   }
+  ]
+ },
+ {
+  "text": "So, meet the one who does.",
+  "start": 10.856,
+  "end": 13.029,
+  "words": [
+   {
+    "text": "So,",
+    "start": 10.856,
+    "end": 11.082
+   },
+   {
+    "text": "meet",
+    "start": 11.388,
+    "end": 11.574
+   },
+   {
+    "text": "the",
+    "start": 11.574,
+    "end": 11.668
+   },
+   {
+    "text": "one",
+    "start": 11.668,
+    "end": 11.84
+   },
+   {
+    "text": "who",
+    "start": 11.84,
+    "end": 11.973
+   },
+   {
+    "text": "does.",
+    "start": 11.973,
+    "end": 12.479
+   }
+  ]
+ },
+ {
+  "text": "Busu Busu.",
+  "start": 14.106,
+  "end": 15.654,
+  "words": [
+   {
+    "text": "Busu",
+    "start": 14.106,
+    "end": 14.492
+   },
+   {
+    "text": "Busu.",
+    "start": 14.492,
+    "end": 15.104
+   }
+  ]
+ },
+ {
+  "text": "It keeps you company while you work.",
+  "start": 17.593,
+  "end": 19.699,
+  "words": [
+   {
+    "text": "It",
+    "start": 17.593,
+    "end": 17.673
+   },
+   {
+    "text": "keeps",
+    "start": 17.673,
+    "end": 17.899
+   },
+   {
+    "text": "you",
+    "start": 17.912,
+    "end": 18.019
+   },
+   {
+    "text": "company",
+    "start": 18.019,
+    "end": 18.404
+   },
+   {
+    "text": "while",
+    "start": 18.418,
+    "end": 18.604
+   },
+   {
+    "text": "you",
+    "start": 18.604,
+    "end": 18.71
+   },
+   {
+    "text": "work.",
+    "start": 18.71,
+    "end": 19.149
+   }
+  ]
+ },
+ {
+  "text": "And the longer you go without a break, the sleepier it gets.",
+  "start": 20.043,
+  "end": 24.144,
+  "words": [
+   {
+    "text": "And",
+    "start": 20.043,
+    "end": 20.11
+   },
+   {
+    "text": "the",
+    "start": 20.11,
+    "end": 20.189
+   },
+   {
+    "text": "longer",
+    "start": 20.203,
+    "end": 20.588
+   },
+   {
+    "text": "you",
+    "start": 20.588,
+    "end": 20.721
+   },
+   {
+    "text": "go",
+    "start": 20.721,
+    "end": 21.04
+   },
+   {
+    "text": "without",
+    "start": 21.04,
+    "end": 21.386
+   },
+   {
+    "text": "a",
+    "start": 21.386,
+    "end": 21.413
+   },
+   {
+    "text": "break,",
+    "start": 21.413,
+    "end": 21.918
+   },
+   {
+    "text": "the",
+    "start": 22.197,
+    "end": 22.317
+   },
+   {
+    "text": "sleepier",
+    "start": 22.317,
+    "end": 22.902
+   },
+   {
+    "text": "it",
+    "start": 22.915,
+    "end": 23.035
+   },
+   {
+    "text": "gets.",
+    "start": 23.035,
+    "end": 23.594
+   }
+  ]
+ },
+ {
+  "text": "It waits for you to pause.",
+  "start": 25.606,
+  "end": 27.38,
+  "words": [
+   {
+    "text": "It",
+    "start": 25.606,
+    "end": 25.713
+   },
+   {
+    "text": "waits",
+    "start": 25.713,
+    "end": 25.912
+   },
+   {
+    "text": "for",
+    "start": 25.912,
+    "end": 26.019
+   },
+   {
+    "text": "you",
+    "start": 26.019,
+    "end": 26.112
+   },
+   {
+    "text": "to",
+    "start": 26.112,
+    "end": 26.165
+   },
+   {
+    "text": "pause.",
+    "start": 26.178,
+    "end": 26.83
+   }
+  ]
+ },
+ {
+  "text": "Then it comes all the way over, just to ask.",
+  "start": 28.656,
+  "end": 31.374,
+  "words": [
+   {
+    "text": "Then",
+    "start": 28.656,
+    "end": 28.71
+   },
+   {
+    "text": "it",
+    "start": 28.71,
+    "end": 28.776
+   },
+   {
+    "text": "comes",
+    "start": 28.776,
+    "end": 29.015
+   },
+   {
+    "text": "all",
+    "start": 29.029,
+    "end": 29.241
+   },
+   {
+    "text": "the",
+    "start": 29.242,
+    "end": 29.321
+   },
+   {
+    "text": "way",
+    "start": 29.321,
+    "end": 29.507
+   },
+   {
+    "text": "over,",
+    "start": 29.507,
+    "end": 29.88
+   },
+   {
+    "text": "just",
+    "start": 30.066,
+    "end": 30.226
+   },
+   {
+    "text": "to",
+    "start": 30.239,
+    "end": 30.305
+   },
+   {
+    "text": "ask.",
+    "start": 30.305,
+    "end": 30.824
+   }
+  ]
+ },
+ {
+  "text": "Wound up? You breathe together.",
+  "start": 34.256,
+  "end": 36.907,
+  "words": [
+   {
+    "text": "Wound",
+    "start": 34.256,
+    "end": 34.496
+   },
+   {
+    "text": "up?",
+    "start": 34.496,
+    "end": 34.682
+   },
+   {
+    "text": "You",
+    "start": 35.107,
+    "end": 35.227
+   },
+   {
+    "text": "breathe",
+    "start": 35.24,
+    "end": 35.732
+   },
+   {
+    "text": "together.",
+    "start": 35.746,
+    "end": 36.357
+   }
+  ]
+ },
+ {
+  "text": "Worn out? It turns down the lights.",
+  "start": 37.043,
+  "end": 39.73,
+  "words": [
+   {
+    "text": "Worn",
+    "start": 37.043,
+    "end": 37.203
+   },
+   {
+    "text": "out?",
+    "start": 37.203,
+    "end": 37.455
+   },
+   {
+    "text": "It",
+    "start": 37.894,
+    "end": 37.974
+   },
+   {
+    "text": "turns",
+    "start": 37.987,
+    "end": 38.293
+   },
+   {
+    "text": "down",
+    "start": 38.306,
+    "end": 38.506
+   },
+   {
+    "text": "the",
+    "start": 38.506,
+    "end": 38.572
+   },
+   {
+    "text": "lights.",
+    "start": 38.572,
+    "end": 39.184
+   }
+  ]
+ },
+ {
+  "text": "Stiff? You both get up.",
+  "start": 39.856,
+  "end": 41.989,
+  "words": [
+   {
+    "text": "Stiff?",
+    "start": 39.856,
+    "end": 40.322
+   },
+   {
+    "text": "You",
+    "start": 40.734,
+    "end": 40.814
+   },
+   {
+    "text": "both",
+    "start": 40.814,
+    "end": 41.066
+   },
+   {
+    "text": "get",
+    "start": 41.067,
+    "end": 41.213
+   },
+   {
+    "text": "up.",
+    "start": 41.213,
+    "end": 41.439
+   }
+  ]
+ },
+ {
+  "text": "And whatever's on your mind,",
+  "start": 42.606,
+  "end": 44.03,
+  "words": [
+   {
+    "text": "And",
+    "start": 42.606,
+    "end": 42.726
+   },
+   {
+    "text": "whatever's",
+    "start": 42.939,
+    "end": 43.364
+   },
+   {
+    "text": "on",
+    "start": 43.364,
+    "end": 43.471
+   },
+   {
+    "text": "your",
+    "start": 43.471,
+    "end": 43.551
+   },
+   {
+    "text": "mind,",
+    "start": 43.551,
+    "end": 43.949
+   }
+  ]
+ },
+ {
+  "text": "it eats.",
+  "start": 44.156,
+  "end": 45.291,
+  "words": [
+   {
+    "text": "it",
+    "start": 44.156,
+    "end": 44.249
+   },
+   {
+    "text": "eats.",
+    "start": 44.263,
+    "end": 44.741
+   }
+  ]
+ },
+ {
+  "text": "You give most of your day to a screen.",
+  "start": 47.906,
+  "end": 50.43,
+  "words": [
+   {
+    "text": "You",
+    "start": 47.906,
+    "end": 48.026
+   },
+   {
+    "text": "give",
+    "start": 48.026,
+    "end": 48.199
+   },
+   {
+    "text": "most",
+    "start": 48.199,
+    "end": 48.545
+   },
+   {
+    "text": "of",
+    "start": 48.545,
+    "end": 48.598
+   },
+   {
+    "text": "your",
+    "start": 48.598,
+    "end": 48.704
+   },
+   {
+    "text": "day",
+    "start": 48.718,
+    "end": 49.063
+   },
+   {
+    "text": "to",
+    "start": 49.17,
+    "end": 49.316
+   },
+   {
+    "text": "a",
+    "start": 49.316,
+    "end": 49.396
+   },
+   {
+    "text": "screen.",
+    "start": 49.396,
+    "end": 49.914
+   }
+  ]
+ },
+ {
+  "text": "Busu Busu gives some of it back.",
+  "start": 50.556,
+  "end": 52.968,
+  "words": [
+   {
+    "text": "Busu",
+    "start": 50.556,
+    "end": 50.982
+   },
+   {
+    "text": "Busu",
+    "start": 50.982,
+    "end": 51.554
+   },
+   {
+    "text": "gives",
+    "start": 51.567,
+    "end": 51.78
+   },
+   {
+    "text": "some",
+    "start": 51.78,
+    "end": 51.899
+   },
+   {
+    "text": "of",
+    "start": 51.899,
+    "end": 51.979
+   },
+   {
+    "text": "it",
+    "start": 51.979,
+    "end": 52.032
+   },
+   {
+    "text": "back.",
+    "start": 52.046,
+    "end": 52.418
+   }
+  ]
+ },
+ {
+  "text": "Go on. Take a break.",
+  "start": 53.606,
+  "end": 55.672,
+  "words": [
+   {
+    "text": "Go",
+    "start": 53.606,
+    "end": 53.793
+   },
+   {
+    "text": "on.",
+    "start": 53.806,
+    "end": 54.032
+   },
+   {
+    "text": "Take",
+    "start": 54.471,
+    "end": 54.604
+   },
+   {
+    "text": "a",
+    "start": 54.604,
+    "end": 54.657
+   },
+   {
+    "text": "break.",
+    "start": 54.67,
+    "end": 55.122
+   }
+  ]
+ }
+]

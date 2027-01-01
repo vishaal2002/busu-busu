@@ -1,0 +1,9 @@
+# Made by build.sh, the recorder and the renderer
+film.js
+audio/sound.js
+audio/stems.js
+audio/stems/
+out/pieces/
+# The finished films are too big for a repository. They belong on a release.
+out/*.mp4
+out/preview-*.png
